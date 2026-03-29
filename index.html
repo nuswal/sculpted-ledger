@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="de" class="light">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Dashboard | Sculpted Ledger</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&family=Inter:wght@400;500;600&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<script src="js/db.js"></script>
+<script src="js/ui.js"></script>
+<script id="tw-config">
+tailwind.config = {
+  darkMode:'class',
+  theme:{ extend:{
+    colors:{
+      'primary':'#9c3e00','primary-dim':'#893600','primary-container':'#ff7a30',
+      'on-primary':'#fff0ea','on-primary-container':'#401500',
+      'secondary':'#b41b00','secondary-dim':'#9e1700',
+      'on-secondary':'#ffefec','secondary-container':'#ffc4b8',
+      'background':'#f2f7fe','surface':'#f2f7fe',
+      'surface-bright':'#f2f7fe','surface-dim':'#ccd5df',
+      'surface-container-lowest':'#ffffff','surface-container-low':'#ebf1f9',
+      'surface-container':'#e2e9f1','surface-container-high':'#dce3ec',
+      'surface-container-highest':'#d6dee7',
+      'on-surface':'#2a2f35','on-surface-variant':'#565c62',
+      'outline':'#72777e','outline-variant':'#a8aeb4',
+      'error':'#b31b25','on-error':'#ffefee','error-container':'#fb5151',
+      'tertiary':'#565d5f','on-tertiary':'#edf4f6',
+    },
+    fontFamily:{ headline:['Manrope'], body:['Inter'], label:['Inter'] }
+  }}
+}
+</script>
+<style>
+  .material-symbols-outlined{ font-variation-settings:'FILL' 0,'wght' 400,'GRAD' 0,'opsz' 24 }
+  .sculpted-shadow{ box-shadow:-4px -4px 10px #ffffff,4px 4px 10px #ccd5df }
+  .sculpted-recessed{ box-shadow:inset -2px -2px 5px #ffffff,inset 2px 2px 5px #ccd5df }
+  body{ font-family:'Inter',sans-serif }
+</style>
+</head>
+<body class="bg-background text-on-surface flex min-h-screen">
+
+<div id="sidebar"></div>
+
+<main class="flex-grow ml-64 p-8 min-h-screen">
+
+  <!-- Header -->
+  <header class="flex justify-between items-center mb-8">
+    <div>
+      <h1 class="font-headline font-extrabold text-2xl text-primary">Dashboard</h1>
+      <p id="headerSub" class="text-sm text-on-surface-variant mt-0.5"></p>
+    </div>
+    <div class="flex items-center gap-3">
+      <select id="monthPicker" onchange="renderAll()"
+        class="bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2 text-sm font-semibold text-on-surface">
+      </select>
+      <button onclick="showModal('txModal')"
+        class="flex items-center gap-2 bg-primary text-on-primary px-5 py-2.5 rounded-xl font-semibold text-sm hover:bg-primary-dim transition-colors sculpted-shadow">
+        <span class="material-symbols-outlined text-base">add</span> Transaktion
+      </button>
+    </div>
+  </header>
+
+  <!-- KPI Row -->
+  <section class="grid grid-cols-2 lg:grid-cols-4 gap-5 mb-8" id="kpiRow"></section>
+
+  <!-- Charts Row -->
+  <section class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+    <div class="lg:col-span-2 bg-surface-container-lowest sculpted-shadow rounded-2xl p-6">
+      <h2 class="font-headline font-bold text-sm uppercase tracking-widest text-on-surface-variant mb-4">Einnahmen vs. Ausgaben (6 Monate)</h2>
+      <div style="height:220px"><canvas id="barChart"></canvas></div>
+    </div>
+    <div class="bg-surface-container-lowest sculpted-shadow rounded-2xl p-6">
+      <h2 class="font-headline font-bold text-sm uppercase tracking-widest text-on-surface-variant mb-4">Ausgaben nach Kategorie</h2>
+      <div style="height:220px"><canvas id="pieChart"></canvas></div>
+    </div>
+  </section>
+
+  <!-- Balance Forecast + Recent Transactions -->
+  <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+    <!-- Running Balance Preview -->
+    <div class="bg-surface-container-lowest sculpted-shadow rounded-2xl p-6">
+      <div class="flex justify-between items-center mb-4">
+        <h2 class="font-headline font-bold text-sm uppercase tracking-widest text-on-surface-variant">Kontostand Vorschau</h2>
+        <a href="transactions.html#balance" class="text-xs text-primary font-semibold hover:underline">Alle anzeigen →</a>
+      </div>
+      <div id="balancePreview" class="flex flex-col gap-2"></div>
+    </div>
+
+    <!-- Recent Transactions -->
+    <div class="bg-surface-container-lowest sculpted-shadow rounded-2xl p-6">
+      <div class="flex justify-between items-center mb-4">
+        <h2 class="font-headline font-bold text-sm uppercase tracking-widest text-on-surface-variant">Letzte Transaktionen</h2>
+        <a href="transactions.html" class="text-xs text-primary font-semibold hover:underline">Alle anzeigen →</a>
+      </div>
+      <div id="recentList" class="flex flex-col gap-2"></div>
+    </div>
+
+  </section>
+</main>
+
+<!-- Transaction Modal -->
+<div id="txModal" class="hidden fixed inset-0 bg-black/30 backdrop-blur-sm z-[100] flex items-center justify-center p-4" data-modal-backdrop>
+  <div class="bg-surface-container-lowest rounded-2xl sculpted-shadow w-full max-w-md p-6" onclick="event.stopPropagation()">
+    <div class="flex justify-between items-center mb-5">
+      <h3 class="font-headline font-bold text-lg text-on-surface" id="txModalTitle">Transaktion hinzufügen</h3>
+      <button onclick="closeModal('txModal')" class="text-outline hover:text-on-surface">
+        <span class="material-symbols-outlined">close</span>
+      </button>
+    </div>
+    <form id="txForm" class="flex flex-col gap-4">
+      <input type="hidden" id="txId"/>
+
+      <div class="flex gap-2">
+        <button type="button" id="btnExpense" onclick="setTxType('expense')"
+          class="flex-1 py-2 rounded-xl text-sm font-bold border-2 transition-all">Ausgabe</button>
+        <button type="button" id="btnIncome" onclick="setTxType('income')"
+          class="flex-1 py-2 rounded-xl text-sm font-bold border-2 transition-all">Einnahme</button>
+      </div>
+      <input type="hidden" id="txType" value="expense"/>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="text-xs font-semibold text-on-surface-variant block mb-1">Betrag (€)</label>
+          <input id="txAmount" type="number" step="0.01" min="0.01" required placeholder="0,00"
+            class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm font-semibold"/>
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-on-surface-variant block mb-1">Datum</label>
+          <input id="txDate" type="date" required
+            class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"/>
+        </div>
+      </div>
+
+      <div>
+        <label class="text-xs font-semibold text-on-surface-variant block mb-1">Kategorie</label>
+        <select id="txCategory" class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm">
+        </select>
+      </div>
+
+      <div>
+        <label class="text-xs font-semibold text-on-surface-variant block mb-1">Beschreibung</label>
+        <input id="txDesc" type="text" placeholder="Wofür?"
+          class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"/>
+      </div>
+
+      <div class="flex gap-3 pt-2">
+        <button type="button" onclick="closeModal('txModal')"
+          class="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-surface-container-low sculpted-shadow text-on-surface hover:bg-surface-container">Abbrechen</button>
+        <button type="submit"
+          class="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-primary text-on-primary hover:bg-primary-dim transition-colors">Speichern</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+// ─── Init ──────────────────────────────────────────────────────────────────
+DB.init();
+document.getElementById('sidebar').innerHTML = renderSidebar('dashboard');
+
+let barChartInst = null, pieChartInst = null;
+
+// ─── Month Picker ─────────────────────────────────────────────────────────
+function buildMonthPicker() {
+  const sel = document.getElementById('monthPicker');
+  const now = new Date();
+  for (let i = -11; i <= 3; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
+    const val = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+    const opt = document.createElement('option');
+    opt.value = val;
+    opt.textContent = d.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+    if (i === 0) opt.selected = true;
+    sel.appendChild(opt);
+  }
+}
+
+function selectedMonth() {
+  const val = document.getElementById('monthPicker').value;
+  const [y, m] = val.split('-').map(Number);
+  return { year: y, month: m };
+}
+
+// ─── KPI Cards ────────────────────────────────────────────────────────────
+function renderKPIs(accountId, year, month) {
+  const stats   = DB.getMonthStats(accountId, year, month);
+  const balance = DB.getBalance(accountId, monthEnd(accountId, year, month));
+  const savingsRate = stats.income > 0 ? ((stats.net / stats.income) * 100).toFixed(1) : '–';
+
+  const cards = [
+    { label:'Aktueller Kontostand', value: fmt(DB.getBalance(accountId)), icon:'account_balance', color:'text-primary', bg:'bg-primary/10' },
+    { label:'Einnahmen (Monat)',     value: fmt(stats.income),             icon:'trending_up',     color:'text-green-700', bg:'bg-green-50' },
+    { label:'Ausgaben (Monat)',      value: fmt(stats.expense),            icon:'trending_down',   color:'text-red-700',   bg:'bg-red-50' },
+    { label:'Sparquote',             value: stats.income > 0 ? savingsRate + '%' : '–',
+                                                                           icon:'savings',         color:'text-blue-700',  bg:'bg-blue-50' },
+  ];
+  document.getElementById('kpiRow').innerHTML = cards.map(c => `
+    <div class="bg-surface-container-lowest sculpted-shadow rounded-2xl p-5">
+      <div class="flex justify-between items-start mb-3">
+        <span class="text-xs font-bold uppercase tracking-widest text-on-surface-variant">${c.label}</span>
+        <div class="w-9 h-9 rounded-xl ${c.bg} flex items-center justify-center ${c.color}">
+          <span class="material-symbols-outlined text-lg">${c.icon}</span>
+        </div>
+      </div>
+      <div class="font-headline font-extrabold text-2xl ${c.color}">${c.value}</div>
+    </div>
+  `).join('');
+}
+
+// ─── Bar Chart ────────────────────────────────────────────────────────────
+function renderBarChart(accountId) {
+  const labels = [], incomes = [], expenses = [];
+  const now = new Date();
+  for (let i = -5; i <= 0; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
+    const s = DB.getMonthStats(accountId, d.getFullYear(), d.getMonth() + 1);
+    labels.push(d.toLocaleDateString('de-DE', { month: 'short', year: '2-digit' }));
+    incomes.push(s.income);
+    expenses.push(s.expense);
+  }
+  if (barChartInst) barChartInst.destroy();
+  barChartInst = new Chart(document.getElementById('barChart'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        { label:'Einnahmen', data: incomes,  backgroundColor:'#2e7d3266', borderColor:'#2e7d32', borderWidth:2, borderRadius:6 },
+        { label:'Ausgaben',  data: expenses, backgroundColor:'#9c3e0066', borderColor:'#9c3e00', borderWidth:2, borderRadius:6 },
+      ]
+    },
+    options: { responsive:true, maintainAspectRatio:false, plugins:{ legend:{ position:'bottom', labels:{ font:{ family:'Inter', size:11 } } } }, scales:{ y:{ beginAtZero:true, ticks:{ callback: v => '€'+v } } } }
+  });
+}
+
+// ─── Pie Chart ────────────────────────────────────────────────────────────
+function renderPieChart(accountId, year, month) {
+  const from = `${year}-${String(month).padStart(2,'0')}-01`;
+  const to   = monthEnd2(year, month);
+  const stats = DB.getCategoryStats(accountId, from, to)
+    .filter(c => c.type === 'expense' && c.expense > 0);
+
+  if (pieChartInst) pieChartInst.destroy();
+  if (!stats.length) {
+    document.getElementById('pieChart').getContext('2d').clearRect(0,0,9999,9999);
+    return;
+  }
+  pieChartInst = new Chart(document.getElementById('pieChart'), {
+    type: 'doughnut',
+    data: {
+      labels: stats.map(c => c.name),
+      datasets: [{ data: stats.map(c => c.expense), backgroundColor: stats.map(c => c.color), borderWidth: 2 }]
+    },
+    options: { responsive:true, maintainAspectRatio:false, cutout:'65%',
+      plugins:{ legend:{ position:'bottom', labels:{ font:{ family:'Inter', size:10 }, padding:8 } } } }
+  });
+}
+
+function monthEnd2(year, month) {
+  return new Date(year, month, 0).toISOString().split('T')[0];
+}
+
+// ─── Balance Preview ──────────────────────────────────────────────────────
+function renderBalancePreview(accountId) {
+  const from = today();
+  const to   = new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
+  const rows = DB.getRunningBalance(accountId, from, to).slice(0, 8);
+  const el   = document.getElementById('balancePreview');
+  if (!rows.length) {
+    el.innerHTML = '<p class="text-xs text-on-surface-variant text-center py-4">Keine Einträge in den nächsten 30 Tagen.</p>';
+    return;
+  }
+  el.innerHTML = rows.map(r => `
+    <div class="flex justify-between items-center py-2 border-b border-surface-container last:border-0">
+      <div class="flex items-center gap-2">
+        <span class="text-xs w-20 text-on-surface-variant font-mono">${fmtDate(r.date)}</span>
+        <span class="text-xs text-on-surface truncate max-w-[120px]">${r.description || '–'}
+          ${r.isPlanned ? '<span class="ml-1 text-[10px] text-outline">(geplant)</span>' : ''}
+        </span>
+      </div>
+      <div class="flex items-center gap-3 shrink-0">
+        <span class="text-xs font-semibold ${r.type==='income'?'text-green-700':'text-red-700'}">
+          ${r.type==='income'?'+':'−'}${fmt(r.amount)}
+        </span>
+        <span class="text-xs font-bold text-on-surface w-24 text-right">${fmt(r.runningBalance)}</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+// ─── Recent Transactions ──────────────────────────────────────────────────
+function renderRecent(accountId, year, month) {
+  const from = `${year}-${String(month).padStart(2,'0')}-01`;
+  const to   = monthEnd2(year, month);
+  const txs  = DB.getTransactions(accountId)
+    .filter(t => t.date >= from && t.date <= to)
+    .reverse().slice(0, 8);
+  const el = document.getElementById('recentList');
+  if (!txs.length) {
+    el.innerHTML = '<p class="text-xs text-on-surface-variant text-center py-4">Noch keine Transaktionen.</p>';
+    return;
+  }
+  el.innerHTML = txs.map(t => `
+    <div class="flex justify-between items-center py-2 border-b border-surface-container last:border-0 group">
+      <div class="flex items-center gap-3">
+        <div>${categoryBadge(t.categoryId)}</div>
+        <div>
+          <div class="text-sm font-medium text-on-surface">${t.description || '–'}</div>
+          <div class="text-xs text-on-surface-variant">${fmtDate(t.date)}</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="font-bold text-sm ${t.type==='income'?'text-green-700':'text-red-700'}">
+          ${t.type==='income'?'+':'−'}${fmt(t.amount)}
+        </span>
+        <button onclick="editTx('${t.id}')" class="opacity-0 group-hover:opacity-100 text-outline hover:text-primary transition-all">
+          <span class="material-symbols-outlined text-base">edit</span>
+        </button>
+        <button onclick="deleteTx('${t.id}')" class="opacity-0 group-hover:opacity-100 text-outline hover:text-error transition-all">
+          <span class="material-symbols-outlined text-base">delete</span>
+        </button>
+      </div>
+    </div>
+  `).join('');
+}
+
+// ─── Render All ───────────────────────────────────────────────────────────
+function renderAll() {
+  const accountId = DB.getActiveAccountId();
+  const { year, month } = selectedMonth();
+  const acc = DB.getAccounts().find(a => a.id === accountId);
+  document.getElementById('headerSub').textContent =
+    acc ? `${acc.name} · ${new Date().toLocaleDateString('de-DE', { weekday:'long', year:'numeric', month:'long', day:'numeric' })}` : '';
+  renderKPIs(accountId, year, month);
+  renderBarChart(accountId);
+  renderPieChart(accountId, year, month);
+  renderBalancePreview(accountId);
+  renderRecent(accountId, year, month);
+}
+
+// ─── Transaction Form ─────────────────────────────────────────────────────
+function setTxType(type) {
+  document.getElementById('txType').value = type;
+  const cats = DB.getCategories().filter(c => c.type === type);
+  document.getElementById('txCategory').innerHTML =
+    cats.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+  document.getElementById('btnExpense').className =
+    `flex-1 py-2 rounded-xl text-sm font-bold border-2 transition-all ${type==='expense'
+      ? 'bg-error/10 border-error text-error' : 'border-surface-container text-on-surface-variant'}`;
+  document.getElementById('btnIncome').className =
+    `flex-1 py-2 rounded-xl text-sm font-bold border-2 transition-all ${type==='income'
+      ? 'bg-green-100 border-green-600 text-green-700' : 'border-surface-container text-on-surface-variant'}`;
+}
+
+function openTxModal(tx) {
+  document.getElementById('txModalTitle').textContent = tx ? 'Transaktion bearbeiten' : 'Transaktion hinzufügen';
+  document.getElementById('txId').value = tx ? tx.id : '';
+  document.getElementById('txDate').value = tx ? tx.date : today();
+  document.getElementById('txAmount').value = tx ? tx.amount : '';
+  document.getElementById('txDesc').value = tx ? tx.description : '';
+  setTxType(tx ? tx.type : 'expense');
+  if (tx) document.getElementById('txCategory').value = tx.categoryId;
+  showModal('txModal');
+}
+
+function editTx(id) {
+  const tx = DB.getTransactions().find(t => t.id === id);
+  if (tx) openTxModal(tx);
+}
+
+function deleteTx(id) {
+  if (!confirm('Transaktion löschen?')) return;
+  DB.deleteTransaction(id);
+  toast('Transaktion gelöscht.');
+  renderAll();
+}
+
+document.getElementById('txForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const id = document.getElementById('txId').value;
+  DB.saveTransaction({
+    id: id || undefined,
+    accountId: DB.getActiveAccountId(),
+    date: document.getElementById('txDate').value,
+    amount: parseFloat(document.getElementById('txAmount').value),
+    type: document.getElementById('txType').value,
+    categoryId: document.getElementById('txCategory').value,
+    description: document.getElementById('txDesc').value,
+  });
+  closeModal('txModal');
+  toast('Gespeichert!');
+  renderAll();
+});
+
+// ─── Start ────────────────────────────────────────────────────────────────
+buildMonthPicker();
+setTxType('expense');
+document.getElementById('txDate').value = today();
+renderAll();
+</script>
+</body>
+</html>

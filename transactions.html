@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="de" class="light">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Transaktionen | Sculpted Ledger</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&family=Inter:wght@400;500;600&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<script src="js/db.js"></script>
+<script src="js/ui.js"></script>
+<script id="tw-config">
+tailwind.config = {
+  darkMode:'class',
+  theme:{ extend:{
+    colors:{
+      'primary':'#9c3e00','primary-dim':'#893600','primary-container':'#ff7a30',
+      'on-primary':'#fff0ea','on-primary-container':'#401500',
+      'secondary':'#b41b00','background':'#f2f7fe','surface':'#f2f7fe',
+      'surface-dim':'#ccd5df','surface-container-lowest':'#ffffff',
+      'surface-container-low':'#ebf1f9','surface-container':'#e2e9f1',
+      'surface-container-high':'#dce3ec','on-surface':'#2a2f35',
+      'on-surface-variant':'#565c62','outline':'#72777e','outline-variant':'#a8aeb4',
+      'error':'#b31b25','on-error':'#ffefee',
+    },
+    fontFamily:{ headline:['Manrope'], body:['Inter'] }
+  }}
+}
+</script>
+<style>
+  .material-symbols-outlined{ font-variation-settings:'FILL' 0,'wght' 400,'GRAD' 0,'opsz' 24 }
+  .sculpted-shadow{ box-shadow:-4px -4px 10px #ffffff,4px 4px 10px #ccd5df }
+  .sculpted-recessed{ box-shadow:inset -2px -2px 5px #ffffff,inset 2px 2px 5px #ccd5df }
+  body{ font-family:'Inter',sans-serif }
+</style>
+</head>
+<body class="bg-background text-on-surface flex min-h-screen">
+
+<div id="sidebar"></div>
+
+<main class="flex-grow ml-64 p-8">
+
+  <!-- Header -->
+  <header class="flex flex-wrap justify-between items-center mb-6 gap-3">
+    <h1 class="font-headline font-extrabold text-2xl text-primary">Transaktionen</h1>
+    <button onclick="openTxModal(null)"
+      class="flex items-center gap-2 bg-primary text-on-primary px-5 py-2.5 rounded-xl font-semibold text-sm hover:bg-primary-dim transition-colors sculpted-shadow">
+      <span class="material-symbols-outlined text-base">add</span> Neue Transaktion
+    </button>
+  </header>
+
+  <!-- Tabs -->
+  <div class="flex gap-2 mb-6">
+    <button id="tabList" onclick="setTab('list')"
+      class="px-5 py-2 rounded-xl text-sm font-semibold transition-all bg-primary text-on-primary sculpted-shadow">
+      Liste
+    </button>
+    <button id="tabBalance" onclick="setTab('balance')"
+      class="px-5 py-2 rounded-xl text-sm font-semibold transition-all bg-surface-container-low text-on-surface-variant hover:text-primary sculpted-recessed">
+      Kontostand-Verlauf
+    </button>
+  </div>
+
+  <!-- LIST VIEW ──────────────────────────────────────────────────────── -->
+  <div id="viewList">
+    <!-- Filter Bar -->
+    <div class="bg-surface-container-lowest sculpted-shadow rounded-2xl p-4 mb-5 flex flex-wrap gap-3 items-end">
+      <div>
+        <label class="text-xs font-semibold text-on-surface-variant block mb-1">Von</label>
+        <input id="filterFrom" type="date" onchange="renderList()"
+          class="bg-surface-container-low sculpted-recessed border-none rounded-xl px-3 py-2 text-sm"/>
+      </div>
+      <div>
+        <label class="text-xs font-semibold text-on-surface-variant block mb-1">Bis</label>
+        <input id="filterTo" type="date" onchange="renderList()"
+          class="bg-surface-container-low sculpted-recessed border-none rounded-xl px-3 py-2 text-sm"/>
+      </div>
+      <div>
+        <label class="text-xs font-semibold text-on-surface-variant block mb-1">Typ</label>
+        <select id="filterType" onchange="renderList()"
+          class="bg-surface-container-low sculpted-recessed border-none rounded-xl px-3 py-2 text-sm">
+          <option value="">Alle</option>
+          <option value="income">Einnahmen</option>
+          <option value="expense">Ausgaben</option>
+        </select>
+      </div>
+      <div>
+        <label class="text-xs font-semibold text-on-surface-variant block mb-1">Kategorie</label>
+        <select id="filterCat" onchange="renderList()"
+          class="bg-surface-container-low sculpted-recessed border-none rounded-xl px-3 py-2 text-sm">
+          <option value="">Alle</option>
+        </select>
+      </div>
+      <div class="flex-grow">
+        <label class="text-xs font-semibold text-on-surface-variant block mb-1">Suche</label>
+        <input id="filterSearch" type="text" placeholder="Beschreibung..." oninput="renderList()"
+          class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-3 py-2 text-sm"/>
+      </div>
+      <button onclick="clearFilters()"
+        class="text-xs text-on-surface-variant hover:text-primary font-semibold px-3 py-2 rounded-xl bg-surface-container-low sculpted-recessed">
+        Zurücksetzen
+      </button>
+    </div>
+
+    <!-- Summary Bar -->
+    <div id="listSummary" class="grid grid-cols-3 gap-4 mb-4"></div>
+
+    <!-- Table -->
+    <div class="bg-surface-container-lowest sculpted-shadow rounded-2xl overflow-hidden">
+      <table class="w-full text-sm">
+        <thead class="bg-surface-container text-on-surface-variant text-xs font-bold uppercase tracking-wider">
+          <tr>
+            <th class="px-4 py-3 text-left">Datum</th>
+            <th class="px-4 py-3 text-left">Beschreibung</th>
+            <th class="px-4 py-3 text-left">Kategorie</th>
+            <th class="px-4 py-3 text-right">Betrag</th>
+            <th class="px-4 py-3 text-right">Kontostand</th>
+            <th class="px-4 py-3"></th>
+          </tr>
+        </thead>
+        <tbody id="txTableBody" class="divide-y divide-surface-container"></tbody>
+      </table>
+      <div id="txEmpty" class="hidden py-12 text-center text-on-surface-variant text-sm">
+        <span class="material-symbols-outlined text-4xl block mb-2">receipt_long</span>
+        Keine Transaktionen gefunden.
+      </div>
+    </div>
+  </div>
+
+  <!-- BALANCE VIEW ───────────────────────────────────────────────────── -->
+  <div id="viewBalance" class="hidden">
+    <div class="bg-surface-container-lowest sculpted-shadow rounded-2xl p-4 mb-5 flex flex-wrap gap-3 items-end">
+      <div>
+        <label class="text-xs font-semibold text-on-surface-variant block mb-1">Von</label>
+        <input id="balFrom" type="date" onchange="renderBalance()"
+          class="bg-surface-container-low sculpted-recessed border-none rounded-xl px-3 py-2 text-sm"/>
+      </div>
+      <div>
+        <label class="text-xs font-semibold text-on-surface-variant block mb-1">Bis</label>
+        <input id="balTo" type="date" onchange="renderBalance()"
+          class="bg-surface-container-low sculpted-recessed border-none rounded-xl px-3 py-2 text-sm"/>
+      </div>
+      <label class="flex items-center gap-2 text-sm cursor-pointer mt-4">
+        <input id="showPlanned" type="checkbox" checked onchange="renderBalance()"
+          class="rounded accent-primary"/>
+        <span class="font-medium text-on-surface-variant">Geplante anzeigen</span>
+      </label>
+    </div>
+
+    <div class="bg-surface-container-lowest sculpted-shadow rounded-2xl overflow-hidden">
+      <table class="w-full text-sm">
+        <thead class="bg-surface-container text-on-surface-variant text-xs font-bold uppercase tracking-wider">
+          <tr>
+            <th class="px-4 py-3 text-left">Datum</th>
+            <th class="px-4 py-3 text-left">Beschreibung</th>
+            <th class="px-4 py-3 text-left">Kategorie</th>
+            <th class="px-4 py-3 text-right">Betrag</th>
+            <th class="px-4 py-3 text-right font-bold">Kontostand</th>
+          </tr>
+        </thead>
+        <tbody id="balTableBody" class="divide-y divide-surface-container"></tbody>
+      </table>
+      <div id="balEmpty" class="hidden py-12 text-center text-on-surface-variant text-sm">
+        <span class="material-symbols-outlined text-4xl block mb-2">account_balance</span>
+        Keine Einträge im gewählten Zeitraum.
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<!-- Transaction Modal -->
+<div id="txModal" class="hidden fixed inset-0 bg-black/30 backdrop-blur-sm z-[100] flex items-center justify-center p-4" data-modal-backdrop>
+  <div class="bg-surface-container-lowest rounded-2xl sculpted-shadow w-full max-w-md p-6" onclick="event.stopPropagation()">
+    <div class="flex justify-between items-center mb-5">
+      <h3 class="font-headline font-bold text-lg" id="txModalTitle">Transaktion</h3>
+      <button onclick="closeModal('txModal')"><span class="material-symbols-outlined text-outline">close</span></button>
+    </div>
+    <form id="txForm" class="flex flex-col gap-4">
+      <input type="hidden" id="txId"/>
+      <div class="flex gap-2">
+        <button type="button" id="btnExpense" onclick="setTxType('expense')" class="flex-1 py-2 rounded-xl text-sm font-bold border-2">Ausgabe</button>
+        <button type="button" id="btnIncome"  onclick="setTxType('income')"  class="flex-1 py-2 rounded-xl text-sm font-bold border-2">Einnahme</button>
+      </div>
+      <input type="hidden" id="txType" value="expense"/>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="text-xs font-semibold text-on-surface-variant block mb-1">Betrag (€)</label>
+          <input id="txAmount" type="number" step="0.01" min="0.01" required placeholder="0,00"
+            class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm font-semibold"/>
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-on-surface-variant block mb-1">Datum</label>
+          <input id="txDate" type="date" required
+            class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"/>
+        </div>
+      </div>
+      <div>
+        <label class="text-xs font-semibold text-on-surface-variant block mb-1">Kategorie</label>
+        <select id="txCategory" class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"></select>
+      </div>
+      <div>
+        <label class="text-xs font-semibold text-on-surface-variant block mb-1">Beschreibung</label>
+        <input id="txDesc" type="text" placeholder="Wofür?"
+          class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"/>
+      </div>
+      <div class="flex gap-3 pt-2">
+        <button type="button" onclick="closeModal('txModal')"
+          class="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-surface-container-low sculpted-shadow">Abbrechen</button>
+        <button type="submit"
+          class="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-primary text-on-primary hover:bg-primary-dim">Speichern</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+DB.init();
+document.getElementById('sidebar').innerHTML = renderSidebar('transactions');
+
+let currentTab = location.hash === '#balance' ? 'balance' : 'list';
+
+// ─── Tabs ─────────────────────────────────────────────────────────────────
+function setTab(tab) {
+  currentTab = tab;
+  document.getElementById('viewList').classList.toggle('hidden', tab !== 'list');
+  document.getElementById('viewBalance').classList.toggle('hidden', tab !== 'balance');
+  const active   = 'px-5 py-2 rounded-xl text-sm font-semibold bg-primary text-on-primary sculpted-shadow';
+  const inactive = 'px-5 py-2 rounded-xl text-sm font-semibold bg-surface-container-low text-on-surface-variant hover:text-primary sculpted-recessed';
+  document.getElementById('tabList').className    = tab === 'list'    ? active : inactive;
+  document.getElementById('tabBalance').className = tab === 'balance' ? active : inactive;
+  if (tab === 'list')    renderList();
+  if (tab === 'balance') renderBalance();
+}
+
+// ─── Filter init ─────────────────────────────────────────────────────────
+function initFilters() {
+  const now = new Date();
+  document.getElementById('filterFrom').value = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-01`;
+  document.getElementById('filterTo').value = today();
+  const last = new Date(Date.now() + 90*86400000).toISOString().split('T')[0];
+  document.getElementById('balFrom').value = today();
+  document.getElementById('balTo').value = last;
+
+  const cats = DB.getCategories();
+  document.getElementById('filterCat').innerHTML = '<option value="">Alle</option>' +
+    cats.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+}
+
+function clearFilters() {
+  initFilters();
+  document.getElementById('filterType').value = '';
+  document.getElementById('filterSearch').value = '';
+  renderList();
+}
+
+// ─── List View ────────────────────────────────────────────────────────────
+function renderList() {
+  const accountId = DB.getActiveAccountId();
+  const from   = document.getElementById('filterFrom').value;
+  const to     = document.getElementById('filterTo').value;
+  const type   = document.getElementById('filterType').value;
+  const catId  = document.getElementById('filterCat').value;
+  const search = document.getElementById('filterSearch').value.toLowerCase();
+
+  let txs = DB.getTransactions(accountId).filter(t => {
+    if (from && t.date < from) return false;
+    if (to   && t.date > to)   return false;
+    if (type && t.type !== type) return false;
+    if (catId && t.categoryId !== catId) return false;
+    if (search && !(t.description||'').toLowerCase().includes(search)) return false;
+    return true;
+  });
+
+  // Summary
+  let inc = 0, exp = 0;
+  txs.forEach(t => { if (t.type === 'income') inc += t.amount; else exp += t.amount; });
+  document.getElementById('listSummary').innerHTML = [
+    { label:'Einnahmen', val: fmt(inc), color: 'text-green-700', bg: 'bg-green-50' },
+    { label:'Ausgaben',  val: fmt(exp), color: 'text-red-700',   bg: 'bg-red-50'   },
+    { label:'Saldo',     val: fmt(inc-exp), color: inc-exp>=0?'text-blue-700':'text-red-700', bg: 'bg-blue-50' },
+  ].map(s => `
+    <div class="bg-surface-container-lowest sculpted-shadow rounded-xl p-3 flex items-center gap-3">
+      <div class="font-bold ${s.color} text-lg">${s.val}</div>
+      <div class="text-xs text-on-surface-variant font-semibold">${s.label}</div>
+    </div>
+  `).join('');
+
+  // Running balance (from account start)
+  const allSorted = DB.getTransactions(accountId);
+  const acc = DB.getAccounts().find(a => a.id === accountId);
+  let running = acc ? acc.initialBalance : 0;
+  const balMap = {};
+  for (const t of allSorted) {
+    running += t.type === 'income' ? t.amount : -t.amount;
+    balMap[t.id] = running;
+  }
+
+  const reversed = [...txs].reverse();
+  const tbody = document.getElementById('txTableBody');
+  if (!reversed.length) {
+    tbody.innerHTML = '';
+    document.getElementById('txEmpty').classList.remove('hidden');
+    return;
+  }
+  document.getElementById('txEmpty').classList.add('hidden');
+  tbody.innerHTML = reversed.map(t => `
+    <tr class="hover:bg-surface-container-low/50 transition-colors group">
+      <td class="px-4 py-3 text-on-surface-variant text-xs font-mono">${fmtDate(t.date)}</td>
+      <td class="px-4 py-3 text-on-surface font-medium">${t.description || '–'}</td>
+      <td class="px-4 py-3">${categoryBadge(t.categoryId)}</td>
+      <td class="px-4 py-3 text-right font-bold ${t.type==='income'?'text-green-700':'text-red-700'}">
+        ${t.type==='income'?'+':'−'}${fmt(t.amount)}
+      </td>
+      <td class="px-4 py-3 text-right font-bold text-on-surface text-xs">${balMap[t.id]!=null ? fmt(balMap[t.id]) : ''}</td>
+      <td class="px-4 py-3 text-right">
+        <div class="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+          <button onclick="editTx('${t.id}')" class="text-outline hover:text-primary p-1 rounded-lg hover:bg-surface-container">
+            <span class="material-symbols-outlined text-base">edit</span>
+          </button>
+          <button onclick="deleteTx('${t.id}')" class="text-outline hover:text-error p-1 rounded-lg hover:bg-red-50">
+            <span class="material-symbols-outlined text-base">delete</span>
+          </button>
+        </div>
+      </td>
+    </tr>
+  `).join('');
+}
+
+// ─── Balance View ─────────────────────────────────────────────────────────
+function renderBalance() {
+  const accountId   = DB.getActiveAccountId();
+  const from        = document.getElementById('balFrom').value;
+  const to          = document.getElementById('balTo').value;
+  const showPlanned = document.getElementById('showPlanned').checked;
+
+  let rows = DB.getRunningBalance(accountId, from, to);
+  if (!showPlanned) rows = rows.filter(r => !r.isPlanned);
+
+  const tbody = document.getElementById('balTableBody');
+  if (!rows.length) {
+    tbody.innerHTML = '';
+    document.getElementById('balEmpty').classList.remove('hidden');
+    return;
+  }
+  document.getElementById('balEmpty').classList.add('hidden');
+  tbody.innerHTML = rows.map(r => `
+    <tr class="${r.isPlanned ? 'opacity-60 italic' : ''} hover:bg-surface-container-low/50 transition-colors">
+      <td class="px-4 py-3 text-on-surface-variant text-xs font-mono">
+        ${fmtDate(r.date)}
+        ${r.isPlanned ? '<span class="ml-1 text-[10px] not-italic text-outline bg-surface-container px-1.5 py-0.5 rounded-full">geplant</span>' : ''}
+      </td>
+      <td class="px-4 py-3 text-on-surface font-medium">${r.description || '–'}</td>
+      <td class="px-4 py-3">${categoryBadge(r.categoryId)}</td>
+      <td class="px-4 py-3 text-right font-bold ${r.type==='income'?'text-green-700':'text-red-700'}">
+        ${r.type==='income'?'+':'−'}${fmt(r.amount)}
+      </td>
+      <td class="px-4 py-3 text-right font-bold text-on-surface ${r.runningBalance < 0 ? 'text-error' : ''}">
+        ${fmt(r.runningBalance)}
+      </td>
+    </tr>
+  `).join('');
+}
+
+// ─── TX Modal ─────────────────────────────────────────────────────────────
+function setTxType(type) {
+  document.getElementById('txType').value = type;
+  const cats = DB.getCategories().filter(c => c.type === type);
+  document.getElementById('txCategory').innerHTML = cats.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+  document.getElementById('btnExpense').className =
+    `flex-1 py-2 rounded-xl text-sm font-bold border-2 transition-all ${type==='expense'?'bg-error/10 border-error text-error':'border-surface-container text-on-surface-variant'}`;
+  document.getElementById('btnIncome').className =
+    `flex-1 py-2 rounded-xl text-sm font-bold border-2 transition-all ${type==='income'?'bg-green-100 border-green-600 text-green-700':'border-surface-container text-on-surface-variant'}`;
+}
+
+function openTxModal(tx) {
+  document.getElementById('txModalTitle').textContent = tx ? 'Bearbeiten' : 'Neue Transaktion';
+  document.getElementById('txId').value = tx ? tx.id : '';
+  document.getElementById('txDate').value = tx ? tx.date : today();
+  document.getElementById('txAmount').value = tx ? tx.amount : '';
+  document.getElementById('txDesc').value = tx ? tx.description : '';
+  setTxType(tx ? tx.type : 'expense');
+  if (tx) setTimeout(() => { document.getElementById('txCategory').value = tx.categoryId; }, 0);
+  showModal('txModal');
+}
+
+function editTx(id) {
+  const tx = DB.getTransactions(DB.getActiveAccountId()).find(t => t.id === id);
+  if (tx) openTxModal(tx);
+}
+
+function deleteTx(id) {
+  if (!confirm('Transaktion löschen?')) return;
+  DB.deleteTransaction(id);
+  toast('Gelöscht.');
+  renderList();
+}
+
+document.getElementById('txForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const id = document.getElementById('txId').value;
+  DB.saveTransaction({
+    id: id || undefined,
+    accountId: DB.getActiveAccountId(),
+    date: document.getElementById('txDate').value,
+    amount: parseFloat(document.getElementById('txAmount').value),
+    type: document.getElementById('txType').value,
+    categoryId: document.getElementById('txCategory').value,
+    description: document.getElementById('txDesc').value,
+  });
+  closeModal('txModal');
+  toast('Gespeichert!');
+  currentTab === 'list' ? renderList() : renderBalance();
+});
+
+// ─── Start ────────────────────────────────────────────────────────────────
+initFilters();
+setTab(currentTab);
+</script>
+</body>
+</html>

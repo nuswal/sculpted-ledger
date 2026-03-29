@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="de" class="light">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Planung | Sculpted Ledger</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&family=Inter:wght@400;500;600&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<script src="js/db.js"></script>
+<script src="js/ui.js"></script>
+<script id="tw-config">
+tailwind.config = {
+  darkMode:'class',
+  theme:{ extend:{
+    colors:{
+      'primary':'#9c3e00','primary-dim':'#893600','primary-container':'#ff7a30',
+      'on-primary':'#fff0ea','background':'#f2f7fe',
+      'surface-dim':'#ccd5df','surface-container-lowest':'#ffffff',
+      'surface-container-low':'#ebf1f9','surface-container':'#e2e9f1',
+      'on-surface':'#2a2f35','on-surface-variant':'#565c62',
+      'outline':'#72777e','error':'#b31b25','on-error':'#ffefee',
+    },
+    fontFamily:{ headline:['Manrope'], body:['Inter'] }
+  }}
+}
+</script>
+<style>
+  .material-symbols-outlined{ font-variation-settings:'FILL' 0,'wght' 400,'GRAD' 0,'opsz' 24 }
+  .sculpted-shadow{ box-shadow:-4px -4px 10px #ffffff,4px 4px 10px #ccd5df }
+  .sculpted-recessed{ box-shadow:inset -2px -2px 5px #ffffff,inset 2px 2px 5px #ccd5df }
+  body{ font-family:'Inter',sans-serif }
+</style>
+</head>
+<body class="bg-background text-on-surface flex min-h-screen">
+
+<div id="sidebar"></div>
+
+<main class="flex-grow ml-64 p-8">
+
+  <header class="flex justify-between items-center mb-8">
+    <div>
+      <h1 class="font-headline font-extrabold text-2xl text-primary">Wiederkehrende Planung</h1>
+      <p class="text-sm text-on-surface-variant mt-0.5">Regelmäßige Einnahmen und Ausgaben planen</p>
+    </div>
+    <button onclick="openRuleModal(null)"
+      class="flex items-center gap-2 bg-primary text-on-primary px-5 py-2.5 rounded-xl font-semibold text-sm hover:bg-primary-dim transition-colors sculpted-shadow">
+      <span class="material-symbols-outlined text-base">add</span> Neue Regel
+    </button>
+  </header>
+
+  <!-- Summary Cards -->
+  <section class="grid grid-cols-2 lg:grid-cols-4 gap-5 mb-8" id="summaryCards"></section>
+
+  <!-- Rules List -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8" id="rulesList"></div>
+
+  <!-- Upcoming Preview -->
+  <div class="bg-surface-container-lowest sculpted-shadow rounded-2xl p-6">
+    <div class="flex justify-between items-center mb-4">
+      <h2 class="font-headline font-bold text-sm uppercase tracking-widest text-on-surface-variant">Geplante Buchungen (nächste 90 Tage)</h2>
+      <a href="transactions.html#balance" class="text-xs text-primary font-semibold hover:underline">Vollständiger Verlauf →</a>
+    </div>
+    <div id="upcomingList"></div>
+  </div>
+
+</main>
+
+<!-- Rule Modal -->
+<div id="ruleModal" class="hidden fixed inset-0 bg-black/30 backdrop-blur-sm z-[100] flex items-center justify-center p-4" data-modal-backdrop>
+  <div class="bg-surface-container-lowest rounded-2xl sculpted-shadow w-full max-w-lg p-6" onclick="event.stopPropagation()">
+    <div class="flex justify-between items-center mb-5">
+      <h3 class="font-headline font-bold text-lg" id="ruleModalTitle">Neue Regel</h3>
+      <button onclick="closeModal('ruleModal')"><span class="material-symbols-outlined text-outline">close</span></button>
+    </div>
+    <form id="ruleForm" class="flex flex-col gap-4">
+      <input type="hidden" id="ruleId"/>
+
+      <!-- Type Toggle -->
+      <div class="flex gap-2">
+        <button type="button" id="ruleExpenseBtn" onclick="setRuleType('expense')"
+          class="flex-1 py-2 rounded-xl text-sm font-bold border-2">Ausgabe</button>
+        <button type="button" id="ruleIncomeBtn" onclick="setRuleType('income')"
+          class="flex-1 py-2 rounded-xl text-sm font-bold border-2">Einnahme</button>
+      </div>
+      <input type="hidden" id="ruleType" value="expense"/>
+
+      <div>
+        <label class="text-xs font-semibold text-on-surface-variant block mb-1">Beschreibung</label>
+        <input id="ruleDesc" type="text" required placeholder="z.B. Miete, Gehalt, Netflix..."
+          class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"/>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="text-xs font-semibold text-on-surface-variant block mb-1">Betrag (€)</label>
+          <input id="ruleAmount" type="number" step="0.01" min="0.01" required placeholder="0,00"
+            class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm font-semibold"/>
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-on-surface-variant block mb-1">Kategorie</label>
+          <select id="ruleCat" class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"></select>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="text-xs font-semibold text-on-surface-variant block mb-1">Häufigkeit</label>
+          <select id="ruleFreq" onchange="toggleDayField()"
+            class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm">
+            <option value="monthly">Monatlich</option>
+            <option value="weekly">Wöchentlich</option>
+            <option value="biweekly">Zweiwöchentlich</option>
+            <option value="yearly">Jährlich</option>
+            <option value="once">Einmalig</option>
+          </select>
+        </div>
+        <div id="dayField">
+          <label class="text-xs font-semibold text-on-surface-variant block mb-1">Tag im Monat</label>
+          <input id="ruleDay" type="number" min="1" max="31" value="1"
+            class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"/>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="text-xs font-semibold text-on-surface-variant block mb-1">Startdatum</label>
+          <input id="ruleStart" type="date" required
+            class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"/>
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-on-surface-variant block mb-1">Enddatum (optional)</label>
+          <input id="ruleEnd" type="date"
+            class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"/>
+        </div>
+      </div>
+
+      <label class="flex items-center gap-2 cursor-pointer">
+        <input id="ruleActive" type="checkbox" checked class="rounded accent-primary"/>
+        <span class="text-sm font-medium text-on-surface">Regel aktiv</span>
+      </label>
+
+      <div class="flex gap-3 pt-2">
+        <button type="button" onclick="closeModal('ruleModal')"
+          class="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-surface-container-low sculpted-shadow">Abbrechen</button>
+        <button type="submit"
+          class="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-primary text-on-primary hover:bg-primary-dim">Speichern</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+DB.init();
+document.getElementById('sidebar').innerHTML = renderSidebar('planning');
+
+const FREQ_LABELS = {
+  monthly: 'Monatlich', weekly: 'Wöchentlich',
+  biweekly: 'Zweiwöchentlich', yearly: 'Jährlich', once: 'Einmalig'
+};
+
+function renderSummary() {
+  const accountId = DB.getActiveAccountId();
+  const rules = DB.getRecurringRules(accountId).filter(r => r.active !== false);
+  const now = new Date();
+  const from = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-01`;
+  const to = new Date(now.getFullYear(), now.getMonth()+1, 0).toISOString().split('T')[0];
+
+  let monthlyIncome = 0, monthlyExpense = 0;
+  rules.forEach(r => {
+    const proj = DB.generateProjected(r, from, to);
+    proj.forEach(p => {
+      if (p.type === 'income') monthlyIncome += p.amount;
+      else monthlyExpense += p.amount;
+    });
+  });
+  const incomeRules  = rules.filter(r => r.type === 'income').length;
+  const expenseRules = rules.filter(r => r.type === 'expense').length;
+
+  document.getElementById('summaryCards').innerHTML = [
+    { label:'Aktive Regeln',       val: rules.length,          icon:'event_repeat', color:'text-primary',    bg:'bg-primary/10' },
+    { label:'Monatliche Einnahmen',val: fmt(monthlyIncome),    icon:'trending_up',  color:'text-green-700',  bg:'bg-green-50' },
+    { label:'Monatliche Ausgaben', val: fmt(monthlyExpense),   icon:'trending_down',color:'text-red-700',    bg:'bg-red-50' },
+    { label:'Monatliches Saldo',   val: fmt(monthlyIncome - monthlyExpense),
+                                                               icon:'savings',
+                                                               color: monthlyIncome >= monthlyExpense ? 'text-blue-700' : 'text-red-700',
+                                                               bg: monthlyIncome >= monthlyExpense ? 'bg-blue-50' : 'bg-red-50' },
+  ].map(c => `
+    <div class="bg-surface-container-lowest sculpted-shadow rounded-2xl p-5">
+      <div class="flex justify-between items-start mb-3">
+        <span class="text-xs font-bold uppercase tracking-widest text-on-surface-variant">${c.label}</span>
+        <div class="w-9 h-9 rounded-xl ${c.bg} flex items-center justify-center ${c.color}">
+          <span class="material-symbols-outlined text-lg">${c.icon}</span>
+        </div>
+      </div>
+      <div class="font-headline font-extrabold text-2xl ${c.color}">${c.val}</div>
+    </div>
+  `).join('');
+}
+
+function renderRules() {
+  const accountId = DB.getActiveAccountId();
+  const rules = DB.getRecurringRules(accountId);
+  const el = document.getElementById('rulesList');
+  if (!rules.length) {
+    el.innerHTML = `<div class="col-span-2 py-12 text-center text-on-surface-variant">
+      <span class="material-symbols-outlined text-5xl block mb-3">event_repeat</span>
+      <p class="font-semibold">Noch keine Regeln angelegt.</p>
+      <p class="text-sm mt-1">Füge wiederkehrende Einnahmen oder Ausgaben hinzu.</p>
+    </div>`;
+    return;
+  }
+  el.innerHTML = rules.map(r => {
+    const cat = DB.getCategories().find(c => c.id === r.categoryId);
+    const isIncome = r.type === 'income';
+    const inactive = r.active === false;
+    return `
+    <div class="bg-surface-container-lowest sculpted-shadow rounded-2xl p-5 ${inactive ? 'opacity-50' : ''}">
+      <div class="flex justify-between items-start mb-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl sculpted-recessed flex items-center justify-center" style="color:${cat ? cat.color : '#72777e'}">
+            <span class="material-symbols-outlined" style="font-variation-settings:'FILL' 1">${cat ? cat.icon : 'more_horiz'}</span>
+          </div>
+          <div>
+            <div class="font-bold text-on-surface">${r.description}</div>
+            <div class="text-xs text-on-surface-variant">${cat ? cat.name : '–'}</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-1">
+          <button onclick="toggleRule('${r.id}')" class="text-outline hover:text-primary p-1 rounded-lg hover:bg-surface-container"
+            title="${inactive ? 'Aktivieren' : 'Deaktivieren'}">
+            <span class="material-symbols-outlined text-base">${inactive ? 'play_circle' : 'pause_circle'}</span>
+          </button>
+          <button onclick="openRuleModal('${r.id}')" class="text-outline hover:text-primary p-1 rounded-lg hover:bg-surface-container">
+            <span class="material-symbols-outlined text-base">edit</span>
+          </button>
+          <button onclick="deleteRule('${r.id}')" class="text-outline hover:text-error p-1 rounded-lg hover:bg-red-50">
+            <span class="material-symbols-outlined text-base">delete</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex justify-between items-end">
+        <div class="flex flex-col gap-1">
+          <div class="flex items-center gap-2 text-xs text-on-surface-variant">
+            <span class="material-symbols-outlined text-xs" style="font-size:14px">calendar_month</span>
+            ${FREQ_LABELS[r.frequency] || r.frequency}
+            ${(r.frequency === 'monthly' || r.frequency === 'yearly') ? `· Tag ${r.dayOfMonth}` : ''}
+          </div>
+          <div class="flex items-center gap-2 text-xs text-on-surface-variant">
+            <span class="material-symbols-outlined text-xs" style="font-size:14px">date_range</span>
+            ${fmtDate(r.startDate)} ${r.endDate ? '→ ' + fmtDate(r.endDate) : '→ ∞'}
+          </div>
+        </div>
+        <div class="text-right">
+          <div class="font-headline font-extrabold text-xl ${isIncome ? 'text-green-700' : 'text-red-700'}">
+            ${isIncome ? '+' : '−'}${fmt(r.amount)}
+          </div>
+          <div class="text-xs font-semibold ${isIncome ? 'text-green-600' : 'text-red-600'} uppercase tracking-wider">
+            ${isIncome ? 'Einnahme' : 'Ausgabe'}
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderUpcoming() {
+  const accountId = DB.getActiveAccountId();
+  const from = today();
+  const to   = new Date(Date.now() + 90 * 86400000).toISOString().split('T')[0];
+  const rules = DB.getRecurringRules(accountId).filter(r => r.active !== false);
+
+  let all = [];
+  rules.forEach(r => {
+    DB.generateProjected(r, from, to).forEach(p => all.push(p));
+  });
+  all.sort((a, b) => a.date.localeCompare(b.date));
+
+  const el = document.getElementById('upcomingList');
+  if (!all.length) {
+    el.innerHTML = '<p class="text-sm text-on-surface-variant text-center py-6">Keine geplanten Buchungen in den nächsten 90 Tagen.</p>';
+    return;
+  }
+  el.innerHTML = `<table class="w-full text-sm">
+    <thead class="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
+      <tr>
+        <th class="py-2 text-left">Datum</th>
+        <th class="py-2 text-left">Beschreibung</th>
+        <th class="py-2 text-left">Kategorie</th>
+        <th class="py-2 text-right">Betrag</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-surface-container">
+      ${all.map(r => `
+        <tr class="hover:bg-surface-container-low/30">
+          <td class="py-2.5 text-on-surface-variant text-xs font-mono">${fmtDate(r.date)}</td>
+          <td class="py-2.5 text-on-surface font-medium">${r.description}</td>
+          <td class="py-2.5">${categoryBadge(r.categoryId)}</td>
+          <td class="py-2.5 text-right font-bold ${r.type==='income'?'text-green-700':'text-red-700'}">
+            ${r.type==='income'?'+':'−'}${fmt(r.amount)}
+          </td>
+        </tr>`).join('')}
+    </tbody>
+  </table>`;
+}
+
+// ─── Rule Modal ────────────────────────────────────────────────────────────
+function setRuleType(type) {
+  document.getElementById('ruleType').value = type;
+  const cats = DB.getCategories().filter(c => c.type === type);
+  document.getElementById('ruleCat').innerHTML = cats.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+  document.getElementById('ruleExpenseBtn').className =
+    `flex-1 py-2 rounded-xl text-sm font-bold border-2 transition-all ${type==='expense'?'bg-error/10 border-error text-error':'border-surface-container text-on-surface-variant'}`;
+  document.getElementById('ruleIncomeBtn').className =
+    `flex-1 py-2 rounded-xl text-sm font-bold border-2 transition-all ${type==='income'?'bg-green-100 border-green-600 text-green-700':'border-surface-container text-on-surface-variant'}`;
+}
+
+function toggleDayField() {
+  const freq = document.getElementById('ruleFreq').value;
+  document.getElementById('dayField').classList.toggle('hidden', !['monthly','yearly'].includes(freq));
+}
+
+function openRuleModal(ruleId) {
+  const rule = ruleId ? DB.getRecurringRules(DB.getActiveAccountId()).find(r => r.id === ruleId) : null;
+  document.getElementById('ruleModalTitle').textContent = rule ? 'Regel bearbeiten' : 'Neue Regel';
+  document.getElementById('ruleId').value = rule ? rule.id : '';
+  document.getElementById('ruleDesc').value = rule ? rule.description : '';
+  document.getElementById('ruleAmount').value = rule ? rule.amount : '';
+  document.getElementById('ruleFreq').value = rule ? rule.frequency : 'monthly';
+  document.getElementById('ruleDay').value = rule ? (rule.dayOfMonth || 1) : 1;
+  document.getElementById('ruleStart').value = rule ? rule.startDate : today();
+  document.getElementById('ruleEnd').value = rule ? (rule.endDate || '') : '';
+  document.getElementById('ruleActive').checked = rule ? rule.active !== false : true;
+  setRuleType(rule ? rule.type : 'expense');
+  if (rule) setTimeout(() => { document.getElementById('ruleCat').value = rule.categoryId; }, 0);
+  toggleDayField();
+  showModal('ruleModal');
+}
+
+function toggleRule(id) {
+  const accountId = DB.getActiveAccountId();
+  const rule = DB.getRecurringRules(accountId).find(r => r.id === id);
+  if (!rule) return;
+  rule.active = rule.active === false ? true : false;
+  DB.saveRecurringRule(rule);
+  renderAll();
+}
+
+function deleteRule(id) {
+  if (!confirm('Regel löschen?')) return;
+  DB.deleteRecurringRule(id);
+  toast('Regel gelöscht.');
+  renderAll();
+}
+
+document.getElementById('ruleForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const id = document.getElementById('ruleId').value;
+  DB.saveRecurringRule({
+    id: id || undefined,
+    accountId: DB.getActiveAccountId(),
+    type: document.getElementById('ruleType').value,
+    description: document.getElementById('ruleDesc').value,
+    amount: parseFloat(document.getElementById('ruleAmount').value),
+    categoryId: document.getElementById('ruleCat').value,
+    frequency: document.getElementById('ruleFreq').value,
+    dayOfMonth: parseInt(document.getElementById('ruleDay').value) || 1,
+    startDate: document.getElementById('ruleStart').value,
+    endDate: document.getElementById('ruleEnd').value || null,
+    active: document.getElementById('ruleActive').checked,
+  });
+  closeModal('ruleModal');
+  toast('Gespeichert!');
+  renderAll();
+});
+
+function renderAll() {
+  renderSummary();
+  renderRules();
+  renderUpcoming();
+}
+
+renderAll();
+</script>
+</body>
+</html>

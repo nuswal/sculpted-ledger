@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="de" class="light">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Einstellungen | Sculpted Ledger</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&family=Inter:wght@400;500;600&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<script src="js/db.js"></script>
+<script src="js/ui.js"></script>
+<script id="tw-config">
+tailwind.config = {
+  darkMode:'class',
+  theme:{ extend:{
+    colors:{
+      'primary':'#9c3e00','primary-dim':'#893600',
+      'on-primary':'#fff0ea','background':'#f2f7fe',
+      'surface-dim':'#ccd5df','surface-container-lowest':'#ffffff',
+      'surface-container-low':'#ebf1f9','surface-container':'#e2e9f1',
+      'on-surface':'#2a2f35','on-surface-variant':'#565c62',
+      'outline':'#72777e','error':'#b31b25','on-error':'#ffefee',
+    },
+    fontFamily:{ headline:['Manrope'], body:['Inter'] }
+  }}
+}
+</script>
+<style>
+  .material-symbols-outlined{ font-variation-settings:'FILL' 0,'wght' 400,'GRAD' 0,'opsz' 24 }
+  .sculpted-shadow{ box-shadow:-4px -4px 10px #ffffff,4px 4px 10px #ccd5df }
+  .sculpted-recessed{ box-shadow:inset -2px -2px 5px #ffffff,inset 2px 2px 5px #ccd5df }
+  body{ font-family:'Inter',sans-serif }
+</style>
+</head>
+<body class="bg-background text-on-surface flex min-h-screen">
+
+<div id="sidebar"></div>
+
+<main class="flex-grow ml-64 p-8 max-w-5xl">
+
+  <h1 class="font-headline font-extrabold text-2xl text-primary mb-8">Einstellungen</h1>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+
+    <!-- ── Konten ─────────────────────────────────────────────────── -->
+    <section class="bg-surface-container-lowest sculpted-shadow rounded-2xl p-6">
+      <div class="flex justify-between items-center mb-5">
+        <h2 class="font-headline font-bold text-base text-on-surface">Konten</h2>
+        <button onclick="openAccModal(null)"
+          class="flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
+          <span class="material-symbols-outlined text-base">add</span> Neues Konto
+        </button>
+      </div>
+      <div id="accountsList" class="flex flex-col gap-3"></div>
+    </section>
+
+    <!-- ── Kategorien ────────────────────────────────────────────── -->
+    <section class="bg-surface-container-lowest sculpted-shadow rounded-2xl p-6">
+      <div class="flex justify-between items-center mb-4">
+        <h2 class="font-headline font-bold text-base text-on-surface">Kategorien</h2>
+        <button onclick="openCatModal(null)"
+          class="flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
+          <span class="material-symbols-outlined text-base">add</span> Neue Kategorie
+        </button>
+      </div>
+      <div class="flex gap-2 mb-4">
+        <button id="catTabAll"      onclick="setCatTab('all')"     class="px-3 py-1 rounded-lg text-xs font-bold bg-primary text-on-primary">Alle</button>
+        <button id="catTabExpense"  onclick="setCatTab('expense')" class="px-3 py-1 rounded-lg text-xs font-bold bg-surface-container-low text-on-surface-variant">Ausgaben</button>
+        <button id="catTabIncome"   onclick="setCatTab('income')"  class="px-3 py-1 rounded-lg text-xs font-bold bg-surface-container-low text-on-surface-variant">Einnahmen</button>
+      </div>
+      <div id="catsList" class="flex flex-col gap-2 max-h-80 overflow-y-auto"></div>
+    </section>
+
+  </div>
+
+  <!-- ── Export / Import ────────────────────────────────────────────────── -->
+  <section id="export" class="mt-8 bg-surface-container-lowest sculpted-shadow rounded-2xl p-6">
+    <h2 class="font-headline font-bold text-base text-on-surface mb-5">Daten Export / Import</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div class="bg-surface-container-low sculpted-recessed rounded-xl p-5">
+        <div class="flex items-center gap-3 mb-3">
+          <span class="material-symbols-outlined text-primary text-2xl">download</span>
+          <div>
+            <div class="font-bold text-on-surface text-sm">Daten exportieren</div>
+            <div class="text-xs text-on-surface-variant">Alle Daten als JSON-Datei speichern</div>
+          </div>
+        </div>
+        <button onclick="exportData()"
+          class="w-full py-2.5 rounded-xl text-sm font-semibold bg-primary text-on-primary hover:bg-primary-dim transition-colors">
+          JSON exportieren
+        </button>
+      </div>
+      <div class="bg-surface-container-low sculpted-recessed rounded-xl p-5">
+        <div class="flex items-center gap-3 mb-3">
+          <span class="material-symbols-outlined text-primary text-2xl">upload</span>
+          <div>
+            <div class="font-bold text-on-surface text-sm">Daten importieren</div>
+            <div class="text-xs text-on-surface-variant">JSON-Datei laden (überschreibt alle Daten!)</div>
+          </div>
+        </div>
+        <label class="w-full py-2.5 rounded-xl text-sm font-semibold bg-surface-container text-on-surface hover:bg-surface-container-high transition-colors cursor-pointer flex items-center justify-center gap-2 sculpted-shadow">
+          <span class="material-symbols-outlined text-base">folder_open</span>
+          Datei auswählen
+          <input type="file" accept=".json" onchange="importData(this)" class="hidden"/>
+        </label>
+      </div>
+    </div>
+    <div class="mt-5 pt-5 border-t border-surface-container">
+      <button onclick="resetData()"
+        class="text-sm text-error font-semibold hover:underline flex items-center gap-1">
+        <span class="material-symbols-outlined text-base">warning</span>
+        Alle Daten zurücksetzen
+      </button>
+    </div>
+  </section>
+
+</main>
+
+<!-- Account Modal -->
+<div id="accModal" class="hidden fixed inset-0 bg-black/30 backdrop-blur-sm z-[100] flex items-center justify-center p-4" data-modal-backdrop>
+  <div class="bg-surface-container-lowest rounded-2xl sculpted-shadow w-full max-w-md p-6" onclick="event.stopPropagation()">
+    <div class="flex justify-between items-center mb-5">
+      <h3 class="font-headline font-bold text-lg" id="accModalTitle">Neues Konto</h3>
+      <button onclick="closeModal('accModal')"><span class="material-symbols-outlined text-outline">close</span></button>
+    </div>
+    <form id="accForm" class="flex flex-col gap-4">
+      <input type="hidden" id="accId"/>
+      <div>
+        <label class="text-xs font-semibold text-on-surface-variant block mb-1">Kontoname</label>
+        <input id="accName" type="text" required placeholder="z.B. Girokonto"
+          class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"/>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="text-xs font-semibold text-on-surface-variant block mb-1">Kontotyp</label>
+          <select id="accType" class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm">
+            <option value="checking">Girokonto</option>
+            <option value="savings">Sparkonto</option>
+            <option value="cash">Bar</option>
+            <option value="credit">Kreditkarte</option>
+            <option value="investment">Investment</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-on-surface-variant block mb-1">Währung</label>
+          <select id="accCurrency" class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm">
+            <option value="EUR">EUR €</option>
+            <option value="USD">USD $</option>
+            <option value="CHF">CHF</option>
+            <option value="GBP">GBP £</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="text-xs font-semibold text-on-surface-variant block mb-1">Anfangssaldo (€)</label>
+        <input id="accBalance" type="number" step="0.01" value="0"
+          class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm font-semibold"/>
+      </div>
+      <div class="flex gap-3 pt-2">
+        <button type="button" onclick="closeModal('accModal')"
+          class="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-surface-container-low sculpted-shadow">Abbrechen</button>
+        <button type="submit"
+          class="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-primary text-on-primary hover:bg-primary-dim">Speichern</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Category Modal -->
+<div id="catModal" class="hidden fixed inset-0 bg-black/30 backdrop-blur-sm z-[100] flex items-center justify-center p-4" data-modal-backdrop>
+  <div class="bg-surface-container-lowest rounded-2xl sculpted-shadow w-full max-w-md p-6" onclick="event.stopPropagation()">
+    <div class="flex justify-between items-center mb-5">
+      <h3 class="font-headline font-bold text-lg" id="catModalTitle">Neue Kategorie</h3>
+      <button onclick="closeModal('catModal')"><span class="material-symbols-outlined text-outline">close</span></button>
+    </div>
+    <form id="catForm" class="flex flex-col gap-4">
+      <input type="hidden" id="catId"/>
+      <div class="flex gap-2">
+        <button type="button" id="catExpBtn" onclick="setCatType('expense')"
+          class="flex-1 py-2 rounded-xl text-sm font-bold border-2">Ausgabe</button>
+        <button type="button" id="catIncBtn" onclick="setCatType('income')"
+          class="flex-1 py-2 rounded-xl text-sm font-bold border-2">Einnahme</button>
+      </div>
+      <input type="hidden" id="catType" value="expense"/>
+      <div>
+        <label class="text-xs font-semibold text-on-surface-variant block mb-1">Name</label>
+        <input id="catName" type="text" required placeholder="Kategoriename"
+          class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"/>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="text-xs font-semibold text-on-surface-variant block mb-1">Icon (Material Symbol)</label>
+          <input id="catIcon" type="text" value="more_horiz" placeholder="z.B. home, shopping_cart"
+            class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm font-mono"/>
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-on-surface-variant block mb-1">Farbe</label>
+          <input id="catColor" type="color" value="#9c3e00"
+            class="w-full h-[42px] bg-surface-container-low sculpted-recessed border-none rounded-xl px-2 py-1 cursor-pointer"/>
+        </div>
+      </div>
+      <div class="flex gap-3 pt-2">
+        <button type="button" onclick="closeModal('catModal')"
+          class="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-surface-container-low sculpted-shadow">Abbrechen</button>
+        <button type="submit"
+          class="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-primary text-on-primary hover:bg-primary-dim">Speichern</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+DB.init();
+document.getElementById('sidebar').innerHTML = renderSidebar('settings');
+
+const ACC_TYPE_LABELS = {
+  checking:'Girokonto', savings:'Sparkonto',
+  cash:'Bar', credit:'Kreditkarte', investment:'Investment'
+};
+
+// ─── Accounts ─────────────────────────────────────────────────────────────
+function renderAccounts() {
+  const accounts = DB.getAccounts();
+  const activeId = DB.getActiveAccountId();
+  document.getElementById('accountsList').innerHTML = accounts.map(a => `
+    <div class="flex items-center justify-between p-3 rounded-xl ${a.id === activeId ? 'bg-primary/5 border border-primary/20' : 'bg-surface-container-low'} sculpted-recessed group">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-surface-container flex items-center justify-center text-primary sculpted-shadow">
+          <span class="material-symbols-outlined text-base" style="font-variation-settings:'FILL' 1">
+            ${a.type === 'savings' ? 'savings' : a.type === 'credit' ? 'credit_card' : a.type === 'cash' ? 'payments' : a.type === 'investment' ? 'trending_up' : 'account_balance'}
+          </span>
+        </div>
+        <div>
+          <div class="font-semibold text-sm text-on-surface">${a.name}
+            ${a.id === activeId ? '<span class="ml-2 text-[10px] bg-primary/15 text-primary px-1.5 py-0.5 rounded-full font-bold">Aktiv</span>' : ''}
+          </div>
+          <div class="text-xs text-on-surface-variant">${ACC_TYPE_LABELS[a.type]||a.type} · ${a.currency || 'EUR'}</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <div class="text-sm font-bold text-on-surface">${fmt(DB.getBalance(a.id))}</div>
+        <button onclick="openAccModal('${a.id}')" class="text-outline hover:text-primary p-1 rounded-lg opacity-0 group-hover:opacity-100">
+          <span class="material-symbols-outlined text-base">edit</span>
+        </button>
+        ${accounts.length > 1 ? `<button onclick="deleteAcc('${a.id}')" class="text-outline hover:text-error p-1 rounded-lg opacity-0 group-hover:opacity-100">
+          <span class="material-symbols-outlined text-base">delete</span>
+        </button>` : ''}
+      </div>
+    </div>
+  `).join('');
+}
+
+function openAccModal(id) {
+  const acc = id ? DB.getAccounts().find(a => a.id === id) : null;
+  document.getElementById('accModalTitle').textContent = acc ? 'Konto bearbeiten' : 'Neues Konto';
+  document.getElementById('accId').value = acc ? acc.id : '';
+  document.getElementById('accName').value = acc ? acc.name : '';
+  document.getElementById('accType').value = acc ? acc.type : 'checking';
+  document.getElementById('accCurrency').value = acc ? (acc.currency || 'EUR') : 'EUR';
+  document.getElementById('accBalance').value = acc ? acc.initialBalance : 0;
+  showModal('accModal');
+}
+
+function deleteAcc(id) {
+  if (!confirm('Konto und alle zugehörigen Daten löschen?')) return;
+  DB.deleteAccount(id);
+  toast('Konto gelöscht.');
+  renderAccounts();
+  document.getElementById('sidebar').innerHTML = renderSidebar('settings');
+}
+
+document.getElementById('accForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const id = document.getElementById('accId').value;
+  DB.saveAccount({
+    id: id || undefined,
+    name: document.getElementById('accName').value,
+    type: document.getElementById('accType').value,
+    currency: document.getElementById('accCurrency').value,
+    initialBalance: parseFloat(document.getElementById('accBalance').value) || 0,
+    createdAt: id ? undefined : new Date().toISOString(),
+  });
+  closeModal('accModal');
+  toast('Gespeichert!');
+  renderAccounts();
+  document.getElementById('sidebar').innerHTML = renderSidebar('settings');
+});
+
+// ─── Categories ────────────────────────────────────────────────────────────
+let catFilter = 'all';
+
+function setCatTab(tab) {
+  catFilter = tab;
+  ['all','expense','income'].forEach(t => {
+    const btn = document.getElementById('catTab' + t.charAt(0).toUpperCase() + t.slice(1));
+    btn.className = `px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+      t === tab ? 'bg-primary text-on-primary' : 'bg-surface-container-low text-on-surface-variant hover:text-primary'
+    }`;
+  });
+  renderCats();
+}
+
+function renderCats() {
+  const cats = DB.getCategories().filter(c => catFilter === 'all' || c.type === catFilter);
+  document.getElementById('catsList').innerHTML = cats.map(c => `
+    <div class="flex items-center justify-between p-2.5 rounded-xl bg-surface-container-low group">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background:${c.color}22;color:${c.color}">
+          <span class="material-symbols-outlined text-sm" style="font-variation-settings:'FILL' 1;font-size:18px">${c.icon}</span>
+        </div>
+        <div>
+          <div class="text-sm font-semibold text-on-surface">${c.name}</div>
+          <div class="text-xs text-on-surface-variant">${c.type === 'income' ? 'Einnahme' : 'Ausgabe'}</div>
+        </div>
+      </div>
+      <div class="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+        <button onclick="openCatModal('${c.id}')" class="text-outline hover:text-primary p-1 rounded-lg hover:bg-surface-container">
+          <span class="material-symbols-outlined text-base">edit</span>
+        </button>
+        <button onclick="deleteCat('${c.id}')" class="text-outline hover:text-error p-1 rounded-lg hover:bg-red-50">
+          <span class="material-symbols-outlined text-base">delete</span>
+        </button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function setCatType(type) {
+  document.getElementById('catType').value = type;
+  document.getElementById('catExpBtn').className =
+    `flex-1 py-2 rounded-xl text-sm font-bold border-2 transition-all ${type==='expense'?'bg-error/10 border-error text-error':'border-surface-container text-on-surface-variant'}`;
+  document.getElementById('catIncBtn').className =
+    `flex-1 py-2 rounded-xl text-sm font-bold border-2 transition-all ${type==='income'?'bg-green-100 border-green-600 text-green-700':'border-surface-container text-on-surface-variant'}`;
+}
+
+function openCatModal(id) {
+  const cat = id ? DB.getCategories().find(c => c.id === id) : null;
+  document.getElementById('catModalTitle').textContent = cat ? 'Kategorie bearbeiten' : 'Neue Kategorie';
+  document.getElementById('catId').value = cat ? cat.id : '';
+  document.getElementById('catName').value = cat ? cat.name : '';
+  document.getElementById('catIcon').value = cat ? cat.icon : 'more_horiz';
+  document.getElementById('catColor').value = cat ? cat.color : '#9c3e00';
+  setCatType(cat ? cat.type : 'expense');
+  showModal('catModal');
+}
+
+function deleteCat(id) {
+  if (!confirm('Kategorie löschen?')) return;
+  DB.deleteCategory(id);
+  toast('Kategorie gelöscht.');
+  renderCats();
+}
+
+document.getElementById('catForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const id = document.getElementById('catId').value;
+  DB.saveCategory({
+    id: id || undefined,
+    type: document.getElementById('catType').value,
+    name: document.getElementById('catName').value,
+    icon: document.getElementById('catIcon').value,
+    color: document.getElementById('catColor').value,
+  });
+  closeModal('catModal');
+  toast('Gespeichert!');
+  renderCats();
+});
+
+// ─── Export / Import ──────────────────────────────────────────────────────
+function exportData() {
+  const json = DB.exportData();
+  const blob = new Blob([json], { type: 'application/json' });
+  const url  = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `sculpted-ledger-${new Date().toISOString().split('T')[0]}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  toast('Exportiert!');
+}
+
+function importData(input) {
+  const file = input.files[0];
+  if (!file) return;
+  if (!confirm('Alle aktuellen Daten werden überschrieben. Fortfahren?')) { input.value = ''; return; }
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      DB.importData(e.target.result);
+      toast('Importiert! Seite wird neu geladen...');
+      setTimeout(() => location.reload(), 1200);
+    } catch(err) {
+      toast('Fehler beim Importieren!', 'error');
+    }
+  };
+  reader.readAsText(file);
+}
+
+function resetData() {
+  if (!confirm('ACHTUNG: Alle Daten unwiderruflich löschen?')) return;
+  if (!confirm('Wirklich alle Daten löschen?')) return;
+  localStorage.removeItem('sculpted_ledger_v1');
+  toast('Daten gelöscht. Seite wird neu geladen...');
+  setTimeout(() => location.reload(), 1200);
+}
+
+// ─── Start ────────────────────────────────────────────────────────────────
+renderAccounts();
+renderCats();
+
+if (location.hash === '#export') {
+  document.getElementById('export').scrollIntoView({ behavior: 'smooth' });
+}
+</script>
+</body>
+</html>
