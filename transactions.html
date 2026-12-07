@@ -12,8 +12,10 @@
 <link rel="apple-touch-icon" href="icon.svg"/>
 <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&family=Inter:wght@400;500;600&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<script src="https://unpkg.com/tesseract.js@5/dist/tesseract.min.js"></script>
 <script src="js/db.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/ocr.js"></script>
 <script id="tw-config">
 tailwind.config = {
   darkMode:'class',
@@ -48,10 +50,16 @@ tailwind.config = {
   <!-- Header -->
   <header class="flex flex-wrap justify-between items-center mb-6 gap-3">
     <h1 class="font-headline font-extrabold text-2xl text-primary">Transaktionen</h1>
-    <button onclick="openTxModal(null)"
-      class="flex items-center gap-2 bg-primary text-on-primary px-5 py-2.5 rounded-xl font-semibold text-sm hover:bg-primary-dim transition-colors sculpted-shadow">
-      <span class="material-symbols-outlined text-base">add</span> Neue Transaktion
-    </button>
+    <div class="flex gap-3">
+      <button onclick="showModal('scanModal')"
+        class="flex items-center gap-2 bg-surface-container-low sculpted-shadow px-5 py-2.5 rounded-xl font-semibold text-sm text-on-surface hover:bg-surface-container transition-colors">
+        <span class="material-symbols-outlined text-base">document_scanner</span> Beleg scannen
+      </button>
+      <button onclick="openTxModal(null)"
+        class="flex items-center gap-2 bg-primary text-on-primary px-5 py-2.5 rounded-xl font-semibold text-sm hover:bg-primary-dim transition-colors sculpted-shadow">
+        <span class="material-symbols-outlined text-base">add</span> Neue Transaktion
+      </button>
+    </div>
   </header>
 
   <!-- Tabs -->
@@ -173,6 +181,123 @@ tailwind.config = {
   </div>
 
 </main>
+
+<!-- Receipt Scan Modal -->
+<div id="scanModal" class="hidden fixed inset-0 bg-black/30 backdrop-blur-sm z-[100] flex items-center justify-center p-4" data-modal-backdrop>
+  <div class="bg-surface-container-lowest rounded-2xl sculpted-shadow w-full max-w-lg p-6 max-h-[90vh] overflow-y-auto" onclick="event.stopPropagation()">
+    <div class="flex justify-between items-center mb-5">
+      <h3 class="font-headline font-bold text-lg flex items-center gap-2">
+        <span class="material-symbols-outlined text-primary">document_scanner</span>
+        Beleg scannen
+      </h3>
+      <button onclick="closeModal('scanModal'); resetScan()"><span class="material-symbols-outlined text-outline">close</span></button>
+    </div>
+
+    <!-- Step 1: Auswahl -->
+    <div id="scanStep1">
+      <p class="text-sm text-on-surface-variant mb-4">Beleg fotografieren oder Bild auswählen. Die Texterkennung läuft komplett lokal auf deinem Gerät.</p>
+      <p class="text-xs text-on-surface-variant mb-5 p-3 bg-surface-container-low rounded-xl">
+        <span class="material-symbols-outlined text-xs align-middle">info</span>
+        Beim ersten Scan wird das Sprachpaket (~10 MB) heruntergeladen und danach offline gecacht.
+      </p>
+      <div class="grid grid-cols-2 gap-3">
+        <label class="flex flex-col items-center justify-center gap-3 p-6 rounded-xl bg-surface-container-low sculpted-recessed cursor-pointer hover:bg-surface-container transition-colors border-2 border-dashed border-outline-variant hover:border-primary group">
+          <span class="material-symbols-outlined text-4xl text-primary group-hover:scale-110 transition-transform">photo_camera</span>
+          <span class="text-sm font-semibold text-on-surface">Foto aufnehmen</span>
+          <span class="text-xs text-on-surface-variant">iPhone Kamera</span>
+          <input id="scanCamInput" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleScanFile(this)"/>
+        </label>
+        <label class="flex flex-col items-center justify-center gap-3 p-6 rounded-xl bg-surface-container-low sculpted-recessed cursor-pointer hover:bg-surface-container transition-colors border-2 border-dashed border-outline-variant hover:border-primary group">
+          <span class="material-symbols-outlined text-4xl text-on-surface-variant group-hover:scale-110 transition-transform">folder_open</span>
+          <span class="text-sm font-semibold text-on-surface">Bild auswählen</span>
+          <span class="text-xs text-on-surface-variant">Galerie / Datei</span>
+          <input id="scanFileInput" type="file" accept="image/*" class="hidden" onchange="handleScanFile(this)"/>
+        </label>
+      </div>
+    </div>
+
+    <!-- Step 2: Vorschau + Scan starten -->
+    <div id="scanStep2" class="hidden">
+      <div class="relative mb-4 rounded-xl overflow-hidden bg-surface-container">
+        <img id="scanPreviewImg" class="hidden w-full max-h-56 object-contain" alt="Beleg"/>
+      </div>
+      <div class="flex gap-3">
+        <button onclick="resetScan()"
+          class="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-surface-container-low sculpted-shadow text-on-surface">
+          Anderes Bild
+        </button>
+        <button onclick="startOCR()"
+          class="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-primary text-on-primary hover:bg-primary-dim flex items-center justify-center gap-2">
+          <span class="material-symbols-outlined text-base">text_recognition</span>
+          Text erkennen
+        </button>
+      </div>
+    </div>
+
+    <!-- Step 3: OCR läuft -->
+    <div id="scanStep3" class="hidden text-center py-6">
+      <span class="material-symbols-outlined text-5xl text-primary mb-3 block" style="animation:spin 1.5s linear infinite">refresh</span>
+      <p class="font-semibold text-on-surface mb-4">Texterkennung läuft...</p>
+      <div class="w-full bg-surface-container rounded-full h-3 overflow-hidden mb-2">
+        <div id="scanProgressBar" class="h-full bg-primary rounded-full transition-all duration-200" style="width:0%"></div>
+      </div>
+      <p class="text-xs text-on-surface-variant"><span id="scanProgressPct">0</span>%</p>
+      <p class="text-xs text-on-surface-variant mt-3">Beim ersten Mal: Sprachpaket wird heruntergeladen...</p>
+    </div>
+
+    <!-- Step 4: Ergebnis + Formular -->
+    <div id="scanStep4" class="hidden">
+      <div class="flex items-center gap-2 mb-4 p-3 bg-green-50 rounded-xl border border-green-200">
+        <span class="material-symbols-outlined text-green-700">check_circle</span>
+        <span class="text-sm font-semibold text-green-800">Texterkennung abgeschlossen! Felder prüfen und anpassen.</span>
+      </div>
+
+      <div class="flex gap-3 mb-4">
+        <div class="flex-1">
+          <label class="text-xs font-semibold text-on-surface-variant block mb-1">Betrag (€) *</label>
+          <input id="scanAmount" type="number" step="0.01" min="0.01" required
+            class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm font-bold"/>
+        </div>
+        <div class="flex-1">
+          <label class="text-xs font-semibold text-on-surface-variant block mb-1">Datum</label>
+          <input id="scanDate" type="date"
+            class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"/>
+        </div>
+      </div>
+      <div class="mb-3">
+        <label class="text-xs font-semibold text-on-surface-variant block mb-1">Beschreibung</label>
+        <input id="scanDesc" type="text"
+          class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"/>
+      </div>
+      <div class="mb-5">
+        <label class="text-xs font-semibold text-on-surface-variant block mb-1">Kategorie (automatisch erkannt)</label>
+        <select id="scanCat" class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"></select>
+      </div>
+
+      <!-- Raw text toggle -->
+      <details class="mb-4">
+        <summary class="text-xs text-on-surface-variant cursor-pointer hover:text-primary font-semibold">Erkannter Rohtext anzeigen</summary>
+        <pre id="scanRawText" class="mt-2 text-xs text-on-surface-variant bg-surface-container p-3 rounded-xl max-h-32 overflow-y-auto whitespace-pre-wrap"></pre>
+      </details>
+
+      <div class="flex gap-3">
+        <button onclick="resetScan()"
+          class="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-surface-container-low sculpted-shadow">
+          Nochmal scannen
+        </button>
+        <button onclick="createFromScan()"
+          class="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-primary text-on-primary hover:bg-primary-dim flex items-center justify-center gap-2">
+          <span class="material-symbols-outlined text-base">add_circle</span>
+          Transaktion erstellen
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+</style>
 
 <!-- Transaction Modal -->
 <div id="txModal" class="hidden fixed inset-0 bg-black/30 backdrop-blur-sm z-[100] flex items-center justify-center p-4" data-modal-backdrop>
@@ -419,6 +544,87 @@ document.getElementById('txForm').addEventListener('submit', e => {
 });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+// ─── Receipt Scan ──────────────────────────────────────────────────────────
+let scanFile = null;
+
+function handleScanFile(input) {
+  const file = input.files[0];
+  if (!file) return;
+  scanFile = file;
+  const url = URL.createObjectURL(file);
+  document.getElementById('scanPreviewImg').src = url;
+  document.getElementById('scanPreviewImg').classList.remove('hidden');
+  document.getElementById('scanStep1').classList.add('hidden');
+  document.getElementById('scanStep2').classList.remove('hidden');
+}
+
+async function startOCR() {
+  if (!scanFile) return;
+  document.getElementById('scanStep2').classList.add('hidden');
+  document.getElementById('scanStep3').classList.remove('hidden');
+
+  const prog = document.getElementById('scanProgressBar');
+  const pct  = document.getElementById('scanProgressPct');
+  prog.style.width = '0%';
+
+  try {
+    const text = await OCR.recognize(scanFile, p => {
+      prog.style.width = p + '%';
+      pct.textContent = p + '%';
+    });
+    const result = OCR.parse(text);
+    fillScanForm(result);
+    document.getElementById('scanStep3').classList.add('hidden');
+    document.getElementById('scanStep4').classList.remove('hidden');
+  } catch(e) {
+    document.getElementById('scanStep3').classList.add('hidden');
+    document.getElementById('scanStep2').classList.remove('hidden');
+    toast('OCR fehlgeschlagen: ' + e.message, 'error');
+  }
+}
+
+function fillScanForm(r) {
+  document.getElementById('scanAmount').value = r.amount ? r.amount.toFixed(2) : '';
+  document.getElementById('scanDate').value   = r.date;
+  document.getElementById('scanDesc').value   = r.description;
+  // Fill category select
+  const cats = DB.getCategories().filter(c => c.type === 'expense');
+  const sel  = document.getElementById('scanCat');
+  sel.innerHTML = cats.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+  sel.value = r.categoryId;
+  // Raw text
+  document.getElementById('scanRawText').textContent = r.rawText.substring(0, 500);
+}
+
+async function createFromScan() {
+  const amount = parseFloat(document.getElementById('scanAmount').value);
+  if (!amount || amount <= 0) { toast('Betrag fehlt oder ungültig', 'error'); return; }
+  const tx = DB.saveTransaction({
+    accountId:   DB.getActiveAccountId(),
+    date:        document.getElementById('scanDate').value,
+    amount,
+    type:        'expense',
+    categoryId:  document.getElementById('scanCat').value,
+    description: document.getElementById('scanDesc').value,
+  });
+  if (scanFile) await OCR.saveImage(tx.id, scanFile);
+  closeModal('scanModal');
+  resetScan();
+  toast('✓ Transaktion aus Beleg erstellt!');
+  renderList();
+}
+
+function resetScan() {
+  scanFile = null;
+  ['scanStep2','scanStep3','scanStep4'].forEach(id => document.getElementById(id).classList.add('hidden'));
+  document.getElementById('scanStep1').classList.remove('hidden');
+  document.getElementById('scanPreviewImg').classList.add('hidden');
+  document.getElementById('scanPreviewImg').src = '';
+  document.getElementById('scanFileInput').value = '';
+  document.getElementById('scanCamInput').value = '';
+}
+
 // ─── Start ────────────────────────────────────────────────────────────────
 initFilters();
 setTab(currentTab);

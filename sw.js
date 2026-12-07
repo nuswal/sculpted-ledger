@@ -12,6 +12,7 @@ const LOCAL_FILES = [
   './js/db.js',
   './js/ui.js',
   './js/sync.js',
+  './js/ocr.js',
 ];
 
 // Hosts that must never be intercepted (auth + graph)
