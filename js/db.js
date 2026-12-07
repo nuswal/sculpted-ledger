@@ -2,6 +2,21 @@
  * Sculpted Ledger - Data Layer
  * All data stored in localStorage as JSON
  */
+
+// Dates are 'YYYY-MM-DD' strings in local time (toISOString would shift them to UTC)
+function ymd(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function parseYMD(s) {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+function addDays(s, n) {
+  const d = parseYMD(s);
+  d.setDate(d.getDate() + n);
+  return ymd(d);
+}
+
 const DB = (() => {
   const STORAGE_KEY = 'sculpted_ledger_v1';
 
@@ -31,7 +46,9 @@ const DB = (() => {
   }
 
   function saveData(data) {
+    data._savedAt = Date.now();
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    window.dispatchEvent(new Event('ledger-saved'));
   }
 
   function uid() {
@@ -53,8 +70,13 @@ const DB = (() => {
         recurringRules: [],
         categories: DEFAULT_CATEGORIES
       };
-      saveData(data);
+      // _savedAt 0: fresh defaults must never win against a synced file
+      data._savedAt = 0;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     }
+    // Booking keeps _savedAt: IDs are deterministic, so every device books identically
+    if (bookDueRecurring(data)) localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     return data;
   }
 
@@ -149,8 +171,11 @@ const DB = (() => {
     const data = getData();
     if (!rule.id) rule.id = 'rule' + uid();
     const idx = data.recurringRules.findIndex(r => r.id === rule.id);
-    if (idx >= 0) data.recurringRules[idx] = rule;
-    else data.recurringRules.push(rule);
+    if (idx >= 0) {
+      if (rule.bookedUntil === undefined) rule.bookedUntil = data.recurringRules[idx].bookedUntil;
+      data.recurringRules[idx] = rule;
+    } else data.recurringRules.push(rule);
+    bookDueRecurring(data);
     saveData(data);
     return rule;
   }
@@ -162,48 +187,76 @@ const DB = (() => {
   }
 
   // ─── Projected Transactions from Rules ───────────────────────────────────
-  function generateProjected(rule, fromDate, toDate) {
-    const results = [];
-    const from = new Date(fromDate);
-    const to   = new Date(toDate);
-    const end  = rule.endDate ? new Date(rule.endDate) : to;
-    const cutoff = end < to ? end : to;
+  function ruleOccurrences(rule, fromDate, toDate) {
+    const out = [];
+    const start = rule.startDate;
+    if (!start) return out;
+    const cutoff = rule.endDate && rule.endDate < toDate ? rule.endDate : toDate;
+    const lo = fromDate > start ? fromDate : start;
+    const s = parseYMD(start);
 
-    let cur = new Date(rule.startDate);
-    // Align to correct day of month
     if (rule.frequency === 'monthly' || rule.frequency === 'yearly') {
-      cur.setDate(rule.dayOfMonth || 1);
-      // If that day is before startDate move to next period
-      if (cur < new Date(rule.startDate)) {
-        cur.setMonth(cur.getMonth() + 1);
+      const step = rule.frequency === 'monthly' ? 1 : 12;
+      const day = parseInt(rule.dayOfMonth) || s.getDate();
+      for (let k = 0; k < 1500; k++) {
+        const m = s.getMonth() + k * step;
+        const lastDay = new Date(s.getFullYear(), m + 1, 0).getDate();
+        // Clamp each period separately so a rule on the 31st stays on month end
+        const d = ymd(new Date(s.getFullYear(), m, Math.min(day, lastDay)));
+        if (d > cutoff) break;
+        if (d >= lo) out.push(d);
       }
+    } else if (rule.frequency === 'weekly' || rule.frequency === 'biweekly') {
+      const step = rule.frequency === 'weekly' ? 7 : 14;
+      for (let d = start, k = 0; d <= cutoff && k < 6000; d = addDays(d, step), k++) {
+        if (d >= lo) out.push(d);
+      }
+    } else if (start >= lo && start <= cutoff) {
+      out.push(start);
     }
+    return out;
+  }
 
-    let safety = 0;
-    while (cur <= cutoff && safety++ < 1200) {
-      if (cur >= from) {
-        results.push({
-          id: `proj_${rule.id}_${cur.toISOString().split('T')[0]}`,
-          accountId: rule.accountId,
-          date: cur.toISOString().split('T')[0],
-          amount: rule.amount,
-          type: rule.type,
-          categoryId: rule.categoryId,
-          description: rule.description,
-          isPlanned: true,
-          recurringRuleId: rule.id
-        });
+  // Future (not yet booked) occurrences of a rule
+  function generateProjected(rule, fromDate, toDate) {
+    const after = rule.bookedUntil ? addDays(rule.bookedUntil, 1) : fromDate;
+    return ruleOccurrences(rule, fromDate > after ? fromDate : after, toDate).map(date => ({
+      id: `proj_${rule.id}_${date}`,
+      accountId: rule.accountId,
+      date,
+      amount: rule.amount,
+      type: rule.type,
+      categoryId: rule.categoryId,
+      description: rule.description,
+      isPlanned: true,
+      recurringRuleId: rule.id
+    }));
+  }
+
+  // Turns due rule occurrences into real transactions. Returns true if data changed.
+  function bookDueRecurring(data) {
+    const t = ymd(new Date());
+    let changed = false;
+    for (const rule of data.recurringRules || []) {
+      if (rule.bookedUntil && rule.bookedUntil >= t) continue;
+      // Paused rules skip their dates instead of back-filling them on reactivation
+      if (rule.active !== false) {
+        const from = rule.bookedUntil ? addDays(rule.bookedUntil, 1) : rule.startDate;
+        for (const date of ruleOccurrences(rule, from, t)) {
+          const id = `rb_${rule.id}_${date}`;
+          if (data.transactions.some(x => x.id === id)) continue;
+          data.transactions.push({
+            id, accountId: rule.accountId, date,
+            amount: rule.amount, type: rule.type,
+            categoryId: rule.categoryId, description: rule.description,
+            recurringRuleId: rule.id, createdAt: new Date().toISOString()
+          });
+        }
       }
-      // Advance
-      const next = new Date(cur);
-      if (rule.frequency === 'monthly')       next.setMonth(next.getMonth() + 1);
-      else if (rule.frequency === 'weekly')   next.setDate(next.getDate() + 7);
-      else if (rule.frequency === 'biweekly') next.setDate(next.getDate() + 14);
-      else if (rule.frequency === 'yearly')   next.setFullYear(next.getFullYear() + 1);
-      else break; // once
-      cur = next;
+      rule.bookedUntil = t;
+      changed = true;
     }
-    return results;
+    return changed;
   }
 
   // ─── Balance Calculation ─────────────────────────────────────────────────
@@ -228,7 +281,7 @@ const DB = (() => {
 
     // Balance before fromDate
     const startBal = getBalance(accountId, fromDate
-      ? new Date(new Date(fromDate).getTime() - 86400000).toISOString().split('T')[0]
+      ? addDays(fromDate, -1)
       : null);
 
     // Actual transactions in range
@@ -298,7 +351,13 @@ const DB = (() => {
 
   function importData(json) {
     const parsed = JSON.parse(json);
-    saveData(parsed);
+    if (!parsed || !Array.isArray(parsed.accounts)) throw new Error('Ungültige Datei');
+    if (!parsed._savedAt) parsed._savedAt = Date.now();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+  }
+
+  function getSavedAt() {
+    return (getData() || {})._savedAt || 0;
   }
 
   return {
@@ -310,6 +369,6 @@ const DB = (() => {
     generateProjected,
     getBalance, getRunningBalance,
     getMonthStats, getCategoryStats,
-    exportData, importData
+    exportData, importData, getSavedAt
   };
 })();

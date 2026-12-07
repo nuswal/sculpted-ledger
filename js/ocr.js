@@ -64,7 +64,7 @@ const OCR = (() => {
         if (y >= 2000 && y <= 2099) return result;
       }
     }
-    return new Date().toISOString().split('T')[0];
+    return ymd(new Date());
   }
 
   // ── Beschreibung (erste sinnvolle Zeile = Händlername) ────────────────
@@ -105,14 +105,6 @@ const OCR = (() => {
     });
   }
 
-  function blobToBase64(blob) {
-    return new Promise(resolve => {
-      const r = new FileReader();
-      r.onload = e => resolve(e.target.result);
-      r.readAsDataURL(blob);
-    });
-  }
-
   // ── OCR via Tesseract.js ──────────────────────────────────────────────
   async function recognize(file, onProgress) {
     if (typeof Tesseract === 'undefined') {
@@ -129,17 +121,30 @@ const OCR = (() => {
     return text;
   }
 
-  // ── Beleg-Bild in localStorage speichern (Thumbnail) ─────────────────
+  // ── Beleg-Bilder in IndexedDB (localStorage ist auf ~5 MB begrenzt) ──
+  function receiptStore(mode, fn) {
+    return new Promise((resolve, reject) => {
+      const open = indexedDB.open('sculpted_ledger_receipts', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('r');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const tx = open.result.transaction('r', mode);
+        const req = fn(tx.objectStore('r'));
+        tx.oncomplete = () => resolve(req.result);
+        tx.onerror = () => reject(tx.error);
+      };
+    });
+  }
+
   async function saveImage(txId, file) {
     try {
-      const blob = await resizeToBlob(file, 600); // klein für Thumbnail
-      const b64  = await blobToBase64(blob);
-      localStorage.setItem(`sl_receipt_${txId}`, b64);
+      const blob = await resizeToBlob(file, 1200);
+      await receiptStore('readwrite', s => s.put(blob, txId));
     } catch {}
   }
 
-  function getImage(txId)    { return localStorage.getItem(`sl_receipt_${txId}`) || null; }
-  function deleteImage(txId) { localStorage.removeItem(`sl_receipt_${txId}`); }
+  const getImage    = txId => receiptStore('readonly',  s => s.get(txId)).catch(() => null);
+  const deleteImage = txId => receiptStore('readwrite', s => s.delete(txId)).catch(() => {});
 
   return { recognize, parse, saveImage, getImage, deleteImage };
 })();

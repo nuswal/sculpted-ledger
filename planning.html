@@ -2,7 +2,7 @@
 <html lang="de" class="light">
 <head>
 <meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
 <title>Planung | Sculpted Ledger</title>
 <meta name="theme-color" content="#9c3e00"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
@@ -10,26 +10,11 @@
 <meta name="apple-mobile-web-app-title" content="Sculpted Ledger"/>
 <link rel="manifest" href="manifest.json"/>
 <link rel="apple-touch-icon" href="icon.svg"/>
-<script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+<link rel="stylesheet" href="css/app.css"/>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&family=Inter:wght@400;500;600&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
 <script src="js/db.js"></script>
 <script src="js/ui.js"></script>
-<script id="tw-config">
-tailwind.config = {
-  darkMode:'class',
-  theme:{ extend:{
-    colors:{
-      'primary':'#9c3e00','primary-dim':'#893600','primary-container':'#ff7a30',
-      'on-primary':'#fff0ea','background':'#f2f7fe',
-      'surface-dim':'#ccd5df','surface-container-lowest':'#ffffff',
-      'surface-container-low':'#ebf1f9','surface-container':'#e2e9f1',
-      'on-surface':'#2a2f35','on-surface-variant':'#565c62',
-      'outline':'#72777e','error':'#b31b25','on-error':'#ffefee',
-    },
-    fontFamily:{ headline:['Manrope'], body:['Inter'] }
-  }}
-}
-</script>
+<script src="js/sync.js"></script>
 <style>
   .material-symbols-outlined{ font-variation-settings:'FILL' 0,'wght' 400,'GRAD' 0,'opsz' 24 }
   .sculpted-shadow{ box-shadow:-4px -4px 10px #ffffff,4px 4px 10px #ccd5df }
@@ -41,9 +26,9 @@ tailwind.config = {
 
 <div id="sidebar"></div>
 
-<main class="flex-grow ml-64 p-8">
+<main class="flex-grow min-w-0 md:ml-64 px-4 pt-20 pb-28 md:p-8">
 
-  <header class="flex justify-between items-center mb-8">
+  <header class="flex flex-wrap justify-between items-center gap-4 mb-8">
     <div>
       <h1 class="font-headline font-extrabold text-2xl text-primary">Wiederkehrende Planung</h1>
       <p class="text-sm text-on-surface-variant mt-0.5">Regelmäßige Einnahmen und Ausgaben planen</p>
@@ -169,7 +154,7 @@ function renderSummary() {
   const rules = DB.getRecurringRules(accountId).filter(r => r.active !== false);
   const now = new Date();
   const from = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-01`;
-  const to = new Date(now.getFullYear(), now.getMonth()+1, 0).toISOString().split('T')[0];
+  const to = ymd(new Date(now.getFullYear(), now.getMonth()+1, 0));
 
   let monthlyIncome = 0, monthlyExpense = 0;
   rules.forEach(r => {
@@ -273,7 +258,7 @@ function renderRules() {
 function renderUpcoming() {
   const accountId = DB.getActiveAccountId();
   const from = today();
-  const to   = new Date(Date.now() + 90 * 86400000).toISOString().split('T')[0];
+  const to   = ymd(new Date(Date.now() + 90 * 86400000));
   const rules = DB.getRecurringRules(accountId).filter(r => r.active !== false);
 
   let all = [];

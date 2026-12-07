@@ -2,7 +2,7 @@
 <html lang="de" class="light">
 <head>
 <meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
 <title>Berichte | Sculpted Ledger</title>
 <meta name="theme-color" content="#9c3e00"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
@@ -10,27 +10,12 @@
 <meta name="apple-mobile-web-app-title" content="Sculpted Ledger"/>
 <link rel="manifest" href="manifest.json"/>
 <link rel="apple-touch-icon" href="icon.svg"/>
-<script src="https://cdn.tailwindcss.com?plugins=forms"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link rel="stylesheet" href="css/app.css"/>
+<script src="js/vendor/chart.umd.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&family=Inter:wght@400;500;600&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
 <script src="js/db.js"></script>
 <script src="js/ui.js"></script>
-<script id="tw-config">
-tailwind.config = {
-  darkMode:'class',
-  theme:{ extend:{
-    colors:{
-      'primary':'#9c3e00','primary-dim':'#893600',
-      'on-primary':'#fff0ea','background':'#f2f7fe',
-      'surface-dim':'#ccd5df','surface-container-lowest':'#ffffff',
-      'surface-container-low':'#ebf1f9','surface-container':'#e2e9f1',
-      'on-surface':'#2a2f35','on-surface-variant':'#565c62',
-      'outline':'#72777e','error':'#b31b25',
-    },
-    fontFamily:{ headline:['Manrope'], body:['Inter'] }
-  }}
-}
-</script>
+<script src="js/sync.js"></script>
 <style>
   .material-symbols-outlined{ font-variation-settings:'FILL' 0,'wght' 400,'GRAD' 0,'opsz' 24 }
   .sculpted-shadow{ box-shadow:-4px -4px 10px #ffffff,4px 4px 10px #ccd5df }
@@ -42,7 +27,7 @@ tailwind.config = {
 
 <div id="sidebar"></div>
 
-<main class="flex-grow ml-64 p-8">
+<main class="flex-grow min-w-0 md:ml-64 px-4 pt-20 pb-28 md:p-8">
 
   <header class="flex flex-wrap justify-between items-center mb-8 gap-3">
     <h1 class="font-headline font-extrabold text-2xl text-primary">Berichte & Analysen</h1>
@@ -105,8 +90,8 @@ let charts = {};
 function initDates() {
   const now = new Date();
   const from = new Date(now.getFullYear(), now.getMonth() - 5, 1);
-  document.getElementById('repFrom').value = from.toISOString().split('T')[0];
-  document.getElementById('repTo').value = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
+  document.getElementById('repFrom').value = ymd(from);
+  document.getElementById('repTo').value = ymd(new Date(now.getFullYear(), now.getMonth() + 1, 0));
 }
 
 function getRange() {
@@ -196,9 +181,9 @@ function renderLineChart(accountId, from, to) {
   // Fill months
   const months = getMonthsBetween(from, to);
   const labels = [], data = [];
-  let running = DB.getBalance(accountId, new Date(new Date(from).getTime()-86400000).toISOString().split('T')[0]);
+  let running = DB.getBalance(accountId, addDays(from, -1));
   months.forEach(({ y, m }) => {
-    const monthEnd = new Date(y, m, 0).toISOString().split('T')[0];
+    const monthEnd = ymd(new Date(y, m, 0));
     running = DB.getBalance(accountId, monthEnd <= to ? monthEnd : to);
     labels.push(new Date(y, m-1).toLocaleDateString('de-DE', { month: 'short', year: '2-digit' }));
     data.push(running);
@@ -292,7 +277,7 @@ function renderMonthlyTable(accountId, from, to) {
       <tbody class="divide-y divide-surface-container">
         ${months.map(({ y, m }) => {
           const s = DB.getMonthStats(accountId, y, m);
-          const endDate = new Date(y, m, 0).toISOString().split('T')[0];
+          const endDate = ymd(new Date(y, m, 0));
           const bal = DB.getBalance(accountId, endDate <= to ? endDate : to);
           const label = new Date(y, m-1).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
           return `<tr class="hover:bg-surface-container-low/30">
@@ -310,8 +295,8 @@ function renderMonthlyTable(accountId, from, to) {
 // ─── Helpers ───────────────────────────────────────────────────────────────
 function getMonthsBetween(from, to) {
   const result = [];
-  const start = new Date(from); start.setDate(1);
-  const end   = new Date(to);
+  const start = parseYMD(from); start.setDate(1);
+  const end   = parseYMD(to);
   let cur = new Date(start);
   while (cur <= end) {
     result.push({ y: cur.getFullYear(), m: cur.getMonth() + 1 });

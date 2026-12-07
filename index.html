@@ -2,7 +2,7 @@
 <html lang="de" class="light">
 <head>
 <meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
 <title>Dashboard | Sculpted Ledger</title>
 <meta name="theme-color" content="#9c3e00"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
@@ -10,35 +10,12 @@
 <meta name="apple-mobile-web-app-title" content="Sculpted Ledger"/>
 <link rel="manifest" href="manifest.json"/>
 <link rel="apple-touch-icon" href="icon.svg"/>
-<script src="https://cdn.tailwindcss.com?plugins=forms"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link rel="stylesheet" href="css/app.css"/>
+<script src="js/vendor/chart.umd.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&family=Inter:wght@400;500;600&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
 <script src="js/db.js"></script>
 <script src="js/ui.js"></script>
-<script src="js/sync.js" defer></script>
-<script id="tw-config">
-tailwind.config = {
-  darkMode:'class',
-  theme:{ extend:{
-    colors:{
-      'primary':'#9c3e00','primary-dim':'#893600','primary-container':'#ff7a30',
-      'on-primary':'#fff0ea','on-primary-container':'#401500',
-      'secondary':'#b41b00','secondary-dim':'#9e1700',
-      'on-secondary':'#ffefec','secondary-container':'#ffc4b8',
-      'background':'#f2f7fe','surface':'#f2f7fe',
-      'surface-bright':'#f2f7fe','surface-dim':'#ccd5df',
-      'surface-container-lowest':'#ffffff','surface-container-low':'#ebf1f9',
-      'surface-container':'#e2e9f1','surface-container-high':'#dce3ec',
-      'surface-container-highest':'#d6dee7',
-      'on-surface':'#2a2f35','on-surface-variant':'#565c62',
-      'outline':'#72777e','outline-variant':'#a8aeb4',
-      'error':'#b31b25','on-error':'#ffefee','error-container':'#fb5151',
-      'tertiary':'#565d5f','on-tertiary':'#edf4f6',
-    },
-    fontFamily:{ headline:['Manrope'], body:['Inter'], label:['Inter'] }
-  }}
-}
-</script>
+<script src="js/sync.js"></script>
 <style>
   .material-symbols-outlined{ font-variation-settings:'FILL' 0,'wght' 400,'GRAD' 0,'opsz' 24 }
   .sculpted-shadow{ box-shadow:-4px -4px 10px #ffffff,4px 4px 10px #ccd5df }
@@ -50,10 +27,10 @@ tailwind.config = {
 
 <div id="sidebar"></div>
 
-<main class="flex-grow ml-64 p-8 min-h-screen">
+<main class="flex-grow min-w-0 md:ml-64 px-4 pt-20 pb-28 md:p-8 min-h-screen">
 
   <!-- Header -->
-  <header class="flex justify-between items-center mb-8">
+  <header class="flex flex-wrap justify-between items-center gap-4 mb-8">
     <div>
       <h1 class="font-headline font-extrabold text-2xl text-primary">Dashboard</h1>
       <p id="headerSub" class="text-sm text-on-surface-variant mt-0.5"></p>
@@ -266,13 +243,13 @@ function renderPieChart(accountId, year, month) {
 }
 
 function monthEnd2(year, month) {
-  return new Date(year, month, 0).toISOString().split('T')[0];
+  return ymd(new Date(year, month, 0));
 }
 
 // ─── Balance Preview ──────────────────────────────────────────────────────
 function renderBalancePreview(accountId) {
   const from = today();
-  const to   = new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
+  const to   = ymd(new Date(Date.now() + 30 * 86400000));
   const rows = DB.getRunningBalance(accountId, from, to).slice(0, 8);
   const el   = document.getElementById('balancePreview');
   if (!rows.length) {
@@ -406,30 +383,11 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
-// ─── Sync Badge ───────────────────────────────────────────────────────────
-function renderSyncBadge() {
-  const existing = document.getElementById('syncBadge');
-  if (existing) existing.remove();
-  if (!SYNC.isConfigured()) return;
-  const badge = document.createElement('div');
-  badge.id = 'syncBadge';
-  badge.className = 'fixed bottom-6 left-72 z-50 flex items-center gap-2 bg-surface-container-lowest sculpted-shadow rounded-full px-4 py-2 text-xs font-semibold cursor-pointer hover:bg-surface-container transition-colors';
-  badge.onclick = () => location.href = 'settings.html#onedrive';
-  if (SYNC.isLoggedIn()) {
-    const last = SYNC.getLastSync();
-    badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-green-500"></span>OneDrive${last ? ' · ' + last : ''}`;
-  } else {
-    badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-outline"></span>OneDrive nicht angemeldet`;
-  }
-  document.body.appendChild(badge);
-}
-
 // ─── Start ────────────────────────────────────────────────────────────────
 buildMonthPicker();
 setTxType('expense');
 document.getElementById('txDate').value = today();
 renderAll();
-renderSyncBadge();
 </script>
 </body>
 </html>

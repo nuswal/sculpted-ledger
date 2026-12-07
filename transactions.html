@@ -2,7 +2,7 @@
 <html lang="de" class="light">
 <head>
 <meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
 <title>Transaktionen | Sculpted Ledger</title>
 <meta name="theme-color" content="#9c3e00"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
@@ -10,30 +10,13 @@
 <meta name="apple-mobile-web-app-title" content="Sculpted Ledger"/>
 <link rel="manifest" href="manifest.json"/>
 <link rel="apple-touch-icon" href="icon.svg"/>
-<script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+<link rel="stylesheet" href="css/app.css"/>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&family=Inter:wght@400;500;600&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
-<script src="https://unpkg.com/tesseract.js@5/dist/tesseract.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 <script src="js/db.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/sync.js"></script>
 <script src="js/ocr.js"></script>
-<script id="tw-config">
-tailwind.config = {
-  darkMode:'class',
-  theme:{ extend:{
-    colors:{
-      'primary':'#9c3e00','primary-dim':'#893600','primary-container':'#ff7a30',
-      'on-primary':'#fff0ea','on-primary-container':'#401500',
-      'secondary':'#b41b00','background':'#f2f7fe','surface':'#f2f7fe',
-      'surface-dim':'#ccd5df','surface-container-lowest':'#ffffff',
-      'surface-container-low':'#ebf1f9','surface-container':'#e2e9f1',
-      'surface-container-high':'#dce3ec','on-surface':'#2a2f35',
-      'on-surface-variant':'#565c62','outline':'#72777e','outline-variant':'#a8aeb4',
-      'error':'#b31b25','on-error':'#ffefee',
-    },
-    fontFamily:{ headline:['Manrope'], body:['Inter'] }
-  }}
-}
-</script>
 <style>
   .material-symbols-outlined{ font-variation-settings:'FILL' 0,'wght' 400,'GRAD' 0,'opsz' 24 }
   .sculpted-shadow{ box-shadow:-4px -4px 10px #ffffff,4px 4px 10px #ccd5df }
@@ -45,7 +28,7 @@ tailwind.config = {
 
 <div id="sidebar"></div>
 
-<main class="flex-grow ml-64 p-8">
+<main class="flex-grow min-w-0 md:ml-64 px-4 pt-20 pb-28 md:p-8">
 
   <!-- Header -->
   <header class="flex flex-wrap justify-between items-center mb-6 gap-3">
@@ -116,7 +99,7 @@ tailwind.config = {
     </div>
 
     <!-- Summary Bar -->
-    <div id="listSummary" class="grid grid-cols-3 gap-4 mb-4"></div>
+    <div id="listSummary" class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4"></div>
 
     <!-- Table -->
     <div class="bg-surface-container-lowest sculpted-shadow rounded-2xl overflow-hidden">
@@ -368,7 +351,7 @@ function initFilters() {
   const now = new Date();
   document.getElementById('filterFrom').value = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-01`;
   document.getElementById('filterTo').value = today();
-  const last = new Date(Date.now() + 90*86400000).toISOString().split('T')[0];
+  const last = ymd(new Date(Date.now() + 90*86400000));
   document.getElementById('balFrom').value = today();
   document.getElementById('balTo').value = last;
 

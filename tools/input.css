@@ -1,0 +1,6 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Wide tables scroll inside their card on phones instead of overflowing the page */
+div:has(> table) { overflow-x: auto; }

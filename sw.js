@@ -1,4 +1,4 @@
-const CACHE = 'sculpted-ledger-v2';
+const CACHE = 'sculpted-ledger-v3';
 
 const LOCAL_FILES = [
   './',
@@ -13,6 +13,8 @@ const LOCAL_FILES = [
   './js/ui.js',
   './js/sync.js',
   './js/ocr.js',
+  './css/app.css',
+  './js/vendor/chart.umd.min.js',
 ];
 
 // Hosts that must never be intercepted (auth + graph)

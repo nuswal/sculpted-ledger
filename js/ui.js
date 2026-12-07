@@ -32,8 +32,25 @@ function renderSidebar(activePage) {
     `<option value="${a.id}" ${a.id === activeId ? 'selected' : ''}>${a.name}</option>`
   ).join('');
 
+  const tabs = pages.map(p => {
+    const active = p.id === activePage;
+    return `<a href="${p.href}" class="flex-1 flex flex-col items-center gap-0.5 py-2 ${active ? 'text-primary' : 'text-on-surface-variant'}">
+      <span class="material-symbols-outlined text-[22px]" ${active ? `style="font-variation-settings:'FILL' 1"` : ''}>${p.icon}</span>
+      <span class="text-[10px] font-semibold">${p.label === 'Transaktionen' ? 'Buchungen' : p.label === 'Einstellungen' ? 'Mehr' : p.label}</span>
+    </a>`;
+  }).join('');
+
   return `
-<aside class="h-screen w-64 fixed left-0 top-0 p-6 bg-background flex flex-col z-50 border-r border-surface-container">
+<header class="md:hidden fixed top-0 inset-x-0 z-50 bg-background/95 backdrop-blur border-b border-surface-container flex items-center gap-3 px-4 h-14">
+  <span class="material-symbols-outlined text-2xl text-primary" style="font-variation-settings:'FILL' 1">account_balance_wallet</span>
+  <select onchange="switchAccount(this.value)" aria-label="Konto"
+    class="flex-grow min-w-0 bg-surface-container-low sculpted-recessed rounded-xl border-none text-sm font-semibold text-on-surface py-1.5">
+    ${accOptions}
+  </select>
+</header>
+<nav class="md:hidden fixed bottom-0 inset-x-0 z-50 bg-surface-container-lowest border-t border-surface-container flex"
+  style="padding-bottom:env(safe-area-inset-bottom)">${tabs}</nav>
+<aside class="hidden md:flex h-screen w-64 fixed left-0 top-0 p-6 bg-background flex-col z-50 border-r border-surface-container">
   <div class="text-xl font-black text-primary mb-6 font-headline tracking-tight flex items-center gap-2">
     <span class="material-symbols-outlined text-3xl" style="font-variation-settings:'FILL' 1">account_balance_wallet</span>
     Sculpted Ledger
@@ -51,6 +68,7 @@ function renderSidebar(activePage) {
   <nav class="flex flex-col gap-1 flex-grow">${items}</nav>
 
   <div class="mt-4 pt-4 border-t border-surface-container flex flex-col gap-1">
+    <div id="syncSlot">${typeof SYNC !== 'undefined' ? SYNC.slotHTML() : ''}</div>
     <a class="flex items-center gap-3 text-on-surface-variant p-3 rounded-xl hover:text-primary hover:bg-surface-container-low transition-all" href="settings.html#export">
       <span class="material-symbols-outlined text-sm">download</span>
       <span class="font-medium text-sm">Export / Import</span>
@@ -76,19 +94,19 @@ function fmtDate(dateStr) {
 }
 
 function today() {
-  return new Date().toISOString().split('T')[0];
+  return ymd(new Date());
 }
 
 function monthStart(offset = 0) {
   const d = new Date();
   d.setMonth(d.getMonth() + offset, 1);
-  return d.toISOString().split('T')[0];
+  return ymd(d);
 }
 
 function monthEnd(offset = 0) {
   const d = new Date();
   d.setMonth(d.getMonth() + 1 + offset, 0);
-  return d.toISOString().split('T')[0];
+  return ymd(d);
 }
 
 // ─── Category badge ───────────────────────────────────────────────────────
@@ -105,7 +123,7 @@ function categoryBadge(categoryId) {
 // ─── Toast ────────────────────────────────────────────────────────────────
 function toast(msg, type = 'success') {
   const el = document.createElement('div');
-  el.className = `fixed bottom-6 right-6 z-[200] px-5 py-3 rounded-xl text-sm font-semibold shadow-xl transition-all
+  el.className = `fixed bottom-24 md:bottom-6 right-4 md:right-6 z-[200] px-5 py-3 rounded-xl text-sm font-semibold shadow-xl transition-all
     ${type === 'success' ? 'bg-primary text-on-primary' : 'bg-error text-on-error'}`;
   el.textContent = msg;
   document.body.appendChild(el);
