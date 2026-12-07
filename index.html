@@ -4,11 +4,18 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Dashboard | Sculpted Ledger</title>
+<meta name="theme-color" content="#9c3e00"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="default"/>
+<meta name="apple-mobile-web-app-title" content="Sculpted Ledger"/>
+<link rel="manifest" href="manifest.json"/>
+<link rel="apple-touch-icon" href="icon.svg"/>
 <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&family=Inter:wght@400;500;600&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
 <script src="js/db.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/sync.js" defer></script>
 <script id="tw-config">
 tailwind.config = {
   darkMode:'class',
@@ -394,11 +401,35 @@ document.getElementById('txForm').addEventListener('submit', e => {
   renderAll();
 });
 
+// ─── SW Registration ─────────────────────────────────────────────────────
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+// ─── Sync Badge ───────────────────────────────────────────────────────────
+function renderSyncBadge() {
+  const existing = document.getElementById('syncBadge');
+  if (existing) existing.remove();
+  if (!SYNC.isConfigured()) return;
+  const badge = document.createElement('div');
+  badge.id = 'syncBadge';
+  badge.className = 'fixed bottom-6 left-72 z-50 flex items-center gap-2 bg-surface-container-lowest sculpted-shadow rounded-full px-4 py-2 text-xs font-semibold cursor-pointer hover:bg-surface-container transition-colors';
+  badge.onclick = () => location.href = 'settings.html#onedrive';
+  if (SYNC.isLoggedIn()) {
+    const last = SYNC.getLastSync();
+    badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-green-500"></span>OneDrive${last ? ' · ' + last : ''}`;
+  } else {
+    badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-outline"></span>OneDrive nicht angemeldet`;
+  }
+  document.body.appendChild(badge);
+}
+
 // ─── Start ────────────────────────────────────────────────────────────────
 buildMonthPicker();
 setTxType('expense');
 document.getElementById('txDate').value = today();
 renderAll();
+renderSyncBadge();
 </script>
 </body>
 </html>
