@@ -1,4 +1,4 @@
-const CACHE = 'sculpted-ledger-v3';
+const CACHE = 'sculpted-ledger-v4';
 
 const LOCAL_FILES = [
   './',
@@ -27,7 +27,7 @@ const PASSTHROUGH = [
 
 self.addEventListener('install', e => {
   e.waitUntil(
-    caches.open(CACHE).then(c => c.addAll(LOCAL_FILES)).then(() => self.skipWaiting())
+    caches.open(CACHE).then(c => c.addAll(LOCAL_FILES.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())
   );
 });
 
@@ -45,24 +45,7 @@ self.addEventListener('fetch', e => {
   // Never intercept auth or graph API calls
   if (PASSTHROUGH.some(h => url.hostname.includes(h))) return;
 
-  // Local files: cache-first
-  if (url.origin === self.location.origin) {
-    e.respondWith(
-      caches.match(e.request).then(cached => {
-        if (cached) return cached;
-        return fetch(e.request).then(res => {
-          if (res.ok) {
-            const clone = res.clone();
-            caches.open(CACHE).then(c => c.put(e.request, clone));
-          }
-          return res;
-        });
-      })
-    );
-    return;
-  }
-
-  // CDN / external: network-first, cache fallback
+  // Network-first so updates show up immediately; the cache only serves offline
   e.respondWith(
     fetch(e.request).then(res => {
       if (res.ok) {
