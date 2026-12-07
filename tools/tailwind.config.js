@@ -1,24 +1,29 @@
 // Regenerate css/app.css:  npx tailwindcss@3.4.19 -c tools/tailwind.config.js -i tools/input.css -o css/app.css --minify
+const v = (c, a) => a
+  ? `rgb(var(--c-${c}) / calc(var(--a-${a}) * <alpha-value>))`
+  : `rgb(var(--c-${c}) / <alpha-value>)`;
+
 module.exports = {
   content: ['./*.html', './js/*.js'],
   darkMode: 'class',
   theme: { extend: {
     colors: {
-      'primary':'#9c3e00','primary-dim':'#893600','primary-container':'#ff7a30',
-      'on-primary':'#fff0ea','on-primary-container':'#401500',
-      'secondary':'#b41b00','secondary-dim':'#9e1700',
-      'on-secondary':'#ffefec','secondary-container':'#ffc4b8',
-      'background':'#f2f7fe','surface':'#f2f7fe',
-      'surface-bright':'#f2f7fe','surface-dim':'#ccd5df',
-      'surface-container-lowest':'#ffffff','surface-container-low':'#ebf1f9',
-      'surface-container':'#e2e9f1','surface-container-high':'#dce3ec',
-      'surface-container-highest':'#d6dee7',
-      'on-surface':'#2a2f35','on-surface-variant':'#565c62',
-      'outline':'#72777e','outline-variant':'#a8aeb4',
-      'error':'#b31b25','on-error':'#ffefee','error-container':'#fb5151',
-      'tertiary':'#565d5f','on-tertiary':'#edf4f6',
+      // Tokens resolve to CSS variables in css/theme.css (light + dark)
+      'primary': v('accent'), 'primary-dim': v('accent-2'), 'primary-container': v('accent'),
+      'on-primary': v('on-accent'), 'on-primary-container': v('on-accent'),
+      'secondary': v('accent-2'), 'secondary-dim': v('accent-2'), 'on-secondary': v('on-accent'), 'secondary-container': v('accent'),
+      'background': v('bg', 'bg'), 'surface': v('bg', 'bg'), 'surface-bright': v('bg', 'bg'),
+      'surface-dim': v('glass', 'dim'),
+      'surface-container-lowest': v('glass', 'glass'), 'surface-container-low': v('glass', 'low'),
+      'surface-container': v('glass', 'mid'), 'surface-container-high': v('glass', 'high'),
+      'surface-container-highest': v('glass', 'dim'),
+      'on-surface': v('ink'), 'on-surface-variant': v('ink-2'),
+      'outline': v('line'), 'outline-variant': v('line-2'),
+      'error': v('neg'), 'on-error': v('on-accent'), 'error-container': v('neg'),
+      'tertiary': v('ink-2'), 'on-tertiary': v('bg'),
+      'pos': v('pos'), 'neg': v('neg'),
     },
-    fontFamily: { headline: ['Manrope'], body: ['Inter'], label: ['Inter'] },
+    fontFamily: { headline: ['-apple-system', 'BlinkMacSystemFont', 'SF Pro Display', 'Segoe UI Variable Display', 'Inter', 'sans-serif'], body: ['-apple-system', 'BlinkMacSystemFont', 'SF Pro Text', 'Segoe UI Variable Text', 'Inter', 'sans-serif'] },
   } },
   plugins: [require('@tailwindcss/forms')],
 };

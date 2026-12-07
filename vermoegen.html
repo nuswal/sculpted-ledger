@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<title>Vermögen | Sculpted Ledger</title>
+<meta name="theme-color" content="#f1eae4" media="(prefers-color-scheme: light)"/>
+<meta name="theme-color" content="#0d0a09" media="(prefers-color-scheme: dark)"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="Sculpted Ledger"/>
+<link rel="manifest" href="manifest.json"/>
+<link rel="apple-touch-icon" href="apple-touch-icon.png"/>
+<link rel="icon" href="icon.svg" type="image/svg+xml"/>
+<link rel="stylesheet" href="css/app.css"/>
+<link rel="stylesheet" href="css/theme.css"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<script src="js/vendor/chart.umd.min.js"></script>
+<script src="js/db.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/quotes.js"></script>
+</head>
+<body class="text-on-surface flex min-h-screen">
+
+<div id="sidebar"></div>
+
+<main class="flex-grow min-w-0 md:ml-72 px-4 pt-20 pb-28 md:p-8 md:pr-6 max-w-[1400px]">
+
+  <header class="flex flex-wrap justify-between items-end gap-4 mb-6">
+    <div>
+      <p class="text-sm text-on-surface-variant">Depots, Zinsanlagen, Kredite & Immobilien</p>
+      <h1 class="font-headline font-bold text-3xl md:text-4xl">Vermögen</h1>
+    </div>
+    <div class="flex items-center gap-2">
+      <button onclick="refreshQuotes(true)" id="quoteBtn"
+        class="glass flex items-center gap-2 px-4 py-2.5 rounded-full text-sm font-semibold">
+        <span class="material-symbols-outlined text-[20px]">sync</span> Kurse
+      </button>
+      <button onclick="openAccountModal(null, { type: 'investment', onSaved: renderAll })"
+        class="flex items-center gap-2 bg-primary text-on-primary pl-4 pr-5 py-2.5 rounded-full font-semibold text-sm hover:bg-primary-dim shadow-lg">
+        <span class="material-symbols-outlined text-[20px]">add</span> Anlage
+      </button>
+    </div>
+  </header>
+
+  <!-- Hero: Nettovermögen + Verlauf/Prognose -->
+  <section class="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-5">
+    <div class="hero-card lg:col-span-2 rounded-[28px] p-6 md:p-7">
+      <div class="flex flex-wrap justify-between items-start gap-4">
+        <div>
+          <span class="hero-chip inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold">
+            <span class="material-symbols-outlined text-[14px]">account_balance</span> Nettovermögen</span>
+          <div id="heroNet" class="font-headline font-bold text-4xl md:text-5xl mt-4 tracking-tight tabular-nums"></div>
+          <div id="heroChips" class="flex flex-wrap gap-2 mt-3 text-xs font-semibold"></div>
+        </div>
+        <div class="hero-chip rounded-full p-1 flex text-xs font-semibold">
+          <button id="modeHist" onclick="setMode('hist')" class="px-3 py-1.5 rounded-full">12 Monate</button>
+          <button id="modeFc" onclick="setMode('fc')" class="px-3 py-1.5 rounded-full">Prognose 10 J.</button>
+        </div>
+      </div>
+      <div class="mt-5" style="height:200px"><canvas id="nwChart"></canvas></div>
+      <p id="nwNote" class="text-[11px] opacity-75 mt-2"></p>
+    </div>
+    <div class="glass rounded-[28px] p-5 md:p-6">
+      <h2 class="font-headline font-semibold text-base mb-3">Aufteilung</h2>
+      <div style="height:170px"><canvas id="allocChart"></canvas></div>
+      <div id="allocList" class="flex flex-col gap-2.5 mt-4"></div>
+    </div>
+  </section>
+
+  <div id="quoteHint"></div>
+
+  <section id="depots" class="flex flex-col gap-5 mb-5"></section>
+  <section id="interest" class="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5"></section>
+  <section id="loans" class="flex flex-col gap-5 mb-5"></section>
+  <section id="properties" class="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5"></section>
+
+  <div id="emptyState" class="hidden glass rounded-[28px] p-8 text-center">
+    <span class="material-symbols-outlined text-5xl text-primary">monitoring</span>
+    <h2 class="font-headline font-semibold text-lg mt-2">Noch keine Anlagen</h2>
+    <p class="text-sm text-on-surface-variant mt-1 mb-5">Lege ein Depot, Bondora Go &amp; Grow, einen Kredit oder eine Immobilie an.</p>
+    <div class="flex flex-wrap justify-center gap-2" id="emptyButtons"></div>
+  </div>
+</main>
+
+<!-- Position -->
+<div id="posModal" class="hidden fixed inset-0 bg-black/40 z-[100] flex items-end md:items-center justify-center md:p-4" data-modal-backdrop>
+  <div class="glass rounded-t-[28px] md:rounded-[28px] w-full max-w-lg p-6 max-h-[92vh] overflow-y-auto" style="padding-bottom:calc(env(safe-area-inset-bottom) + 24px)" onclick="event.stopPropagation()">
+    <div class="flex justify-between items-center mb-4">
+      <h3 class="font-headline font-bold text-lg" id="posTitle">Position</h3>
+      <button onclick="closeModal('posModal')" class="w-9 h-9 rounded-full bg-surface-container grid place-items-center text-on-surface-variant"><span class="material-symbols-outlined text-[20px]">close</span></button>
+    </div>
+    <div id="posSearchWrap" class="mb-4">
+      <label class="text-xs font-semibold text-on-surface-variant block mb-1">Wertpapier suchen (Name oder Kürzel)</label>
+      <div class="flex gap-2">
+        <input id="posQuery" type="text" placeholder="z. B. MSCI World, VWCE" class="flex-grow bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"
+          onkeydown="if(event.key==='Enter'){event.preventDefault();searchSymbol()}"/>
+        <button type="button" onclick="searchSymbol()" class="px-4 rounded-xl bg-surface-container text-sm font-semibold">Suchen</button>
+      </div>
+      <div id="posResults" class="flex flex-col gap-1 mt-2 max-h-48 overflow-y-auto"></div>
+    </div>
+    <form id="posForm" class="grid grid-cols-2 gap-3">
+      <input type="hidden" id="posId"/><input type="hidden" id="posAcc"/>
+      <div class="col-span-2"><label class="text-xs font-semibold text-on-surface-variant block mb-1">Name</label>
+        <input id="posName" required class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"/></div>
+      <div><label class="text-xs font-semibold text-on-surface-variant block mb-1">Kürzel (für Kurse)</label>
+        <input id="posSymbol" placeholder="z. B. EUNL.DEX" class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"/></div>
+      <div><label class="text-xs font-semibold text-on-surface-variant block mb-1">ISIN</label>
+        <input id="posIsin" placeholder="optional" class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"/></div>
+      <div><label class="text-xs font-semibold text-on-surface-variant block mb-1">Anteile im Bestand</label>
+        <input id="posShares" type="number" step="0.000001" value="0" class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"/></div>
+      <div><label class="text-xs font-semibold text-on-surface-variant block mb-1">Einstand gesamt (€)</label>
+        <input id="posCost" type="number" step="0.01" value="0" class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"/></div>
+      <div><label class="text-xs font-semibold text-on-surface-variant block mb-1">Kurs (€)</label>
+        <input id="posPrice" type="number" step="0.0001" class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"/></div>
+      <div><label class="text-xs font-semibold text-on-surface-variant block mb-1">Handelswährung</label>
+        <select id="posCurrency" class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"><option>EUR</option><option>USD</option><option>GBP</option><option>CHF</option></select></div>
+      <p class="col-span-2 text-xs text-on-surface-variant">Bestand und Einstand von vor der App-Nutzung. Käufe über Sparpläne oder Umbuchungen werden automatisch dazugerechnet.</p>
+      <div class="col-span-2 flex gap-3 pt-1">
+        <button type="button" id="posDelete" onclick="deletePos()" class="hidden w-12 rounded-xl bg-surface-container text-error grid place-items-center"><span class="material-symbols-outlined">delete</span></button>
+        <button type="submit" class="flex-1 py-3 rounded-xl text-sm font-semibold bg-primary text-on-primary">Speichern</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Sparplan / Einzahlung -->
+<div id="planModal" class="hidden fixed inset-0 bg-black/40 z-[100] flex items-end md:items-center justify-center md:p-4" data-modal-backdrop>
+  <div class="glass rounded-t-[28px] md:rounded-[28px] w-full max-w-md p-6" style="padding-bottom:calc(env(safe-area-inset-bottom) + 24px)" onclick="event.stopPropagation()">
+    <div class="flex justify-between items-center mb-4">
+      <h3 class="font-headline font-bold text-lg" id="planTitle">Sparplan</h3>
+      <button onclick="closeModal('planModal')" class="w-9 h-9 rounded-full bg-surface-container grid place-items-center text-on-surface-variant"><span class="material-symbols-outlined text-[20px]">close</span></button>
+    </div>
+    <form id="planForm" class="grid grid-cols-2 gap-3">
+      <input type="hidden" id="planId"/><input type="hidden" id="planTo"/><input type="hidden" id="planPos"/>
+      <div><label class="text-xs font-semibold text-on-surface-variant block mb-1">Betrag (€)</label>
+        <input id="planAmount" type="number" step="0.01" min="1" required class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"/></div>
+      <div><label class="text-xs font-semibold text-on-surface-variant block mb-1">Rhythmus</label>
+        <select id="planFreq" class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm">
+          <option value="monthly">Monatlich</option><option value="quarterly">Vierteljährlich</option><option value="biweekly">Alle 2 Wochen</option><option value="weekly">Wöchentlich</option><option value="yearly">Jährlich</option>
+        </select></div>
+      <div><label class="text-xs font-semibold text-on-surface-variant block mb-1">Am Tag</label>
+        <input id="planDay" type="number" min="1" max="31" value="1" class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"/></div>
+      <div><label class="text-xs font-semibold text-on-surface-variant block mb-1">Ab</label>
+        <input id="planStart" type="date" required class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"/></div>
+      <div class="col-span-2"><label class="text-xs font-semibold text-on-surface-variant block mb-1">Abbuchung von</label>
+        <select id="planFrom" class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"></select></div>
+      <div class="col-span-2"><label class="text-xs font-semibold text-on-surface-variant block mb-1">Ende (optional)</label>
+        <input id="planEnd" type="date" class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"/></div>
+      <div class="col-span-2 flex gap-3 pt-1">
+        <button type="button" id="planDelete" onclick="deletePlan()" class="hidden w-12 rounded-xl bg-surface-container text-error grid place-items-center"><span class="material-symbols-outlined">delete</span></button>
+        <button type="submit" class="flex-1 py-3 rounded-xl text-sm font-semibold bg-primary text-on-primary">Speichern</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Stand abgleichen -->
+<div id="snapModal" class="hidden fixed inset-0 bg-black/40 z-[100] flex items-end md:items-center justify-center md:p-4" data-modal-backdrop>
+  <div class="glass rounded-t-[28px] md:rounded-[28px] w-full max-w-md p-6" style="padding-bottom:calc(env(safe-area-inset-bottom) + 24px)" onclick="event.stopPropagation()">
+    <div class="flex justify-between items-center mb-2">
+      <h3 class="font-headline font-bold text-lg" id="snapTitle">Stand abgleichen</h3>
+      <button onclick="closeModal('snapModal')" class="w-9 h-9 rounded-full bg-surface-container grid place-items-center text-on-surface-variant"><span class="material-symbols-outlined text-[20px]">close</span></button>
+    </div>
+    <p id="snapHint" class="text-xs text-on-surface-variant mb-4"></p>
+    <form id="snapForm" class="grid grid-cols-2 gap-3">
+      <input type="hidden" id="snapAcc"/>
+      <div><label class="text-xs font-semibold text-on-surface-variant block mb-1" id="snapLabel">Betrag (€)</label>
+        <input id="snapValue" type="number" step="0.01" required class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"/></div>
+      <div><label class="text-xs font-semibold text-on-surface-variant block mb-1">Stand vom</label>
+        <input id="snapDate" type="date" required class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"/></div>
+      <button type="submit" class="col-span-2 py-3 rounded-xl text-sm font-semibold bg-primary text-on-primary mt-1">Übernehmen</button>
+    </form>
+  </div>
+</div>
+
+<script>
+DB.init();
+document.getElementById('sidebar').innerHTML = renderSidebar('wealth');
+let mode = 'hist', nwChart = null, allocChart = null;
+
+const pct = x => (x >= 0 ? '+' : '−') + Math.abs(x).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' %';
+const signedFmt = x => (x >= 0 ? '+' : '−') + fmt(Math.abs(x));
+const btn = (onclick, icon, label) => `<button onclick="${onclick}" class="flex items-center gap-1.5 px-3 py-2 rounded-full bg-surface-container hover:bg-surface-container-high text-xs font-semibold transition-colors">
+  <span class="material-symbols-outlined text-[16px]">${icon}</span>${label}</button>`;
+const stat = (label, value, tone = '') => `<div><div class="text-[11px] text-on-surface-variant font-semibold">${label}</div><div class="font-headline font-semibold text-lg tabular-nums ${tone}">${value}</div></div>`;
+const cardHead = (acc, value, sub) => {
+  const t = ACCOUNT_TYPES[acc.type];
+  return `<div class="flex items-start gap-3 mb-5">
+    <span class="w-11 h-11 rounded-2xl bg-primary/15 text-primary grid place-items-center shrink-0"><span class="material-symbols-outlined">${t.icon}</span></span>
+    <div class="flex-grow min-w-0">
+      <div class="font-headline font-semibold text-base truncate">${esc(acc.name)}</div>
+      <div class="text-xs text-on-surface-variant truncate">${esc(acc.bank || t.label)}${sub ? ' · ' + sub : ''}</div>
+    </div>
+    <div class="text-right shrink-0">
+      <div class="font-headline font-bold text-xl md:text-2xl tabular-nums ${value < 0 ? 'text-error' : ''}">${fmt(value)}</div>
+    </div>
+    <button onclick="openAccountModal(DB.getAccount('${acc.id}'), { onSaved: renderAll })" class="w-9 h-9 rounded-full hover:bg-surface-container grid place-items-center text-on-surface-variant shrink-0" aria-label="Bearbeiten">
+      <span class="material-symbols-outlined text-[20px]">more_horiz</span></button>
+  </div>`;
+};
+
+function rulesTo(accId, posId) {
+  return DB.getRecurringRules().filter(r => r.toAccountId === accId && r.type === 'transfer' && (posId === undefined || (r.positionId || '') === (posId || '')));
+}
+const FREQ = { monthly: 'monatlich', quarterly: 'vierteljährlich', weekly: 'wöchentlich', biweekly: '14-tägig', yearly: 'jährlich', once: 'einmalig' };
+function planChips(rules) {
+  return rules.map(r => `<button onclick="openPlan('${r.toAccountId}', '${r.positionId || ''}', '${r.id}')"
+    class="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${r.active === false ? 'bg-surface-container text-on-surface-variant line-through' : 'bg-primary/15 text-primary'}">
+    <span class="material-symbols-outlined text-[14px]">event_repeat</span>${fmt(r.amount)} ${FREQ[r.frequency] || ''}</button>`).join('');
+}
+
+// ─── Hero ──────────────────────────────────────────────────────────────────
+function setMode(m) {
+  mode = m;
+  ['hist', 'fc'].forEach(k => document.getElementById(k === 'hist' ? 'modeHist' : 'modeFc').className =
+    `px-3 py-1.5 rounded-full ${mode === k ? 'bg-white text-[#7a2a1c]' : ''}`);
+  renderNwChart();
+}
+
+function renderNwChart() {
+  const pts = mode === 'hist' ? DB.netWorthHistory(12) : DB.forecast(10).filter((_, i) => i % 3 === 2);
+  const labels = pts.map(p => parseYMD(p.date).toLocaleDateString('de-DE', mode === 'hist' ? { month: 'short' } : { month: 'short', year: '2-digit' }));
+  document.getElementById('nwNote').textContent = mode === 'hist'
+    ? 'Depots mit aktuellem Kurs bewertet.'
+    : 'Prognose aus Daueraufträgen, Sparplänen, Kreditraten, erwarteter Depotrendite und Zinssätzen – keine Garantie.';
+  if (nwChart) nwChart.destroy();
+  const ctx = document.getElementById('nwChart').getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, 200);
+  grad.addColorStop(0, 'rgba(255,255,255,.45)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+  nwChart = new Chart(ctx, {
+    type: 'line',
+    data: { labels, datasets: [{ data: pts.map(p => p.net), borderColor: '#fff', borderWidth: 2.5, backgroundColor: grad, fill: 'start', tension: .35, pointRadius: 0, pointHoverRadius: 4 }] },
+    options: {
+      responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: i => fmt(i.raw) } } },
+      scales: {
+        x: { grid: { display: false }, ticks: { color: 'rgba(255,255,255,.75)', maxTicksLimit: 7 } },
+        y: { grid: { color: 'rgba(255,255,255,.12)' }, ticks: { color: 'rgba(255,255,255,.75)', maxTicksLimit: 4, callback: v => Math.round(v / 1000) + ' T€' } },
+      },
+    },
+  });
+}
+
+function renderHero() {
+  const nw = DB.netWorth();
+  document.getElementById('heroNet').textContent = fmt(nw.net);
+  const chips = [`<span class="hero-chip rounded-full px-3 py-1">Vermögen ${fmt(nw.assets)}</span>`];
+  if (nw.debts > 0) chips.push(`<span class="hero-chip rounded-full px-3 py-1">Schulden −${fmt(nw.debts)}</span>`);
+  document.getElementById('heroChips').innerHTML = chips.join('');
+  setMode(mode);
+}
+
+function renderAlloc() {
+  const groups = {
+    Konten: { types: ['checking', 'savings', 'cash', 'credit'], color: themeColor('ink-2', .7) },
+    Depots: { types: ['investment'], color: themeColor('accent') },
+    Zinsanlagen: { types: ['p2p'], color: '#e0a03a' },
+    Immobilien: { types: ['property'], color: '#b0485c' },
+  };
+  const rows = Object.entries(groups).map(([name, g]) => ({
+    name, color: g.color,
+    value: DB.getAccounts().filter(a => g.types.includes(a.type)).reduce((s, a) => s + Math.max(0, DB.accountValue(a)), 0),
+  })).filter(r => r.value > 0);
+  const total = rows.reduce((s, r) => s + r.value, 0);
+  if (allocChart) allocChart.destroy();
+  allocChart = new Chart(document.getElementById('allocChart'), {
+    type: 'doughnut',
+    data: { labels: rows.map(r => r.name), datasets: [{ data: rows.map(r => r.value), backgroundColor: rows.map(r => r.color), borderWidth: 0, spacing: 3, borderRadius: 6 }] },
+    options: { responsive: true, maintainAspectRatio: false, cutout: '72%', plugins: { legend: { display: false }, tooltip: { callbacks: { label: i => fmt(i.raw) } } } },
+  });
+  document.getElementById('allocList').innerHTML = rows.map(r => `
+    <div class="flex items-center gap-3 text-sm">
+      <span class="w-2.5 h-2.5 rounded-full" style="background:${r.color}"></span>
+      <span class="flex-grow font-medium">${r.name}</span>
+      <span class="text-on-surface-variant text-xs">${Math.round(r.value / total * 100)} %</span>
+      <span class="font-semibold tabular-nums w-28 text-right">${fmt(r.value)}</span>
+    </div>`).join('') || '<p class="text-sm text-on-surface-variant text-center">Noch nichts angelegt.</p>';
+}
+
+// ─── Depots ────────────────────────────────────────────────────────────────
+function renderDepots() {
+  const depots = DB.getAccounts().filter(a => a.type === 'investment');
+  document.getElementById('depots').innerHTML = depots.map(acc => {
+    const s = DB.depotSummary(acc);
+    const gainPct = s.invested > 0 ? s.gain / s.invested * 100 : 0;
+    const rows = s.positions.map(p => {
+      const g = p.invested > 0 ? p.gain / p.invested * 100 : 0;
+      const stale = p.priceDate ? `Kurs vom ${fmtDate(p.priceDate)}` : 'kein Kurs';
+      return `<tr class="border-t border-outline/15">
+        <td class="py-3 pr-3">
+          <button onclick="openPos('${acc.id}', '${p.id}')" class="text-left">
+            <div class="text-sm font-semibold">${esc(p.name)}</div>
+            <div class="text-[11px] text-on-surface-variant">${esc(p.symbol || '')}${p.isin ? ' · ' + esc(p.isin) : ''}</div>
+          </button>
+          <div class="flex flex-wrap gap-1.5 mt-1.5">${planChips(rulesTo(acc.id, p.id))}
+            <button onclick="openPlan('${acc.id}', '${p.id}')" class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold bg-surface-container text-on-surface-variant">
+              <span class="material-symbols-outlined text-[14px]">add</span>Sparplan</button></div>
+        </td>
+        <td class="py-3 px-3 text-right text-sm tabular-nums whitespace-nowrap">${p.shares.toLocaleString('de-DE', { maximumFractionDigits: 4 })}</td>
+        <td class="py-3 px-3 text-right whitespace-nowrap"><div class="text-sm tabular-nums">${p.price ? fmt(p.price) : '–'}</div><div class="text-[11px] text-on-surface-variant">${stale}</div></td>
+        <td class="py-3 pl-3 text-right whitespace-nowrap"><div class="text-sm font-semibold tabular-nums">${fmt(p.value)}</div>
+          <div class="text-[11px] tabular-nums ${p.gain >= 0 ? 'text-pos' : 'text-error'}">${signedFmt(p.gain)} · ${pct(g)}</div></td>
+      </tr>`;
+    }).join('');
+    return `<div class="glass rounded-[28px] p-5 md:p-6">
+      ${cardHead(acc, s.value, 'Depot')}
+      <div class="grid grid-cols-3 gap-4 mb-4">
+        ${stat('Investiert', fmt(s.invested))}
+        ${stat('Gewinn / Verlust', signedFmt(s.gain), s.gain >= 0 ? 'text-pos' : 'text-error')}
+        ${stat('Rendite', pct(gainPct), gainPct >= 0 ? 'text-pos' : 'text-error')}
+      </div>
+      ${s.positions.length ? `<div><table class="w-full min-w-[560px]">
+        <thead><tr class="text-[11px] uppercase tracking-wider text-on-surface-variant">
+          <th class="text-left font-semibold pb-2">Position</th><th class="text-right font-semibold pb-2 px-3">Anteile</th>
+          <th class="text-right font-semibold pb-2 px-3">Kurs</th><th class="text-right font-semibold pb-2">Wert</th></tr></thead>
+        <tbody>${rows}</tbody></table></div>` : '<p class="text-sm text-on-surface-variant py-2">Noch keine Positionen – füge deinen ersten ETF hinzu.</p>'}
+      ${Math.abs(s.cash) > 0.005 ? `<div class="flex justify-between text-sm mt-3 pt-3 border-t border-outline/15"><span class="text-on-surface-variant">Verrechnungskonto</span><span class="font-semibold tabular-nums">${fmt(s.cash)}</span></div>` : ''}
+      <div class="flex flex-wrap gap-2 mt-4">
+        ${btn(`openPos('${acc.id}')`, 'add', 'Position')}
+        ${btn(`openTxModal(null, { type: 'transfer', to: '${acc.id}', onSaved: renderAll })`, 'shopping_cart', 'Einmalkauf')}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ─── Zinsanlagen ───────────────────────────────────────────────────────────
+function renderInterest() {
+  const accs = DB.getAccounts().filter(a => a.type === 'p2p');
+  document.getElementById('interest').innerHTML = accs.map(acc => {
+    const value = DB.accountValue(acc);
+    const deposits = (acc.initialBalance || 0) + DB.getTransactions(acc.id).reduce((s, t) => s + DB.signed(t, acc.id), 0);
+    const earned = value - deposits;
+    const daily = value * (Math.pow(1 + (acc.interestRate || 0) / 100, 1 / 365) - 1);
+    return `<div class="glass rounded-[28px] p-5 md:p-6">
+      ${cardHead(acc, value, `${(acc.interestRate || 0).toLocaleString('de-DE')} % p. a.`)}
+      <div class="grid grid-cols-3 gap-4 mb-4">
+        ${stat('Eingezahlt', fmt(deposits))}
+        ${stat('Zinsen bisher', signedFmt(earned), 'text-pos')}
+        ${stat('Pro Tag', '+' + fmt(daily), 'text-pos')}
+      </div>
+      <div class="flex flex-wrap gap-1.5 mb-4">${planChips(rulesTo(acc.id))}</div>
+      <div class="flex flex-wrap gap-2">
+        ${btn(`openTxModal(null, { type: 'transfer', to: '${acc.id}', onSaved: renderAll })`, 'add', 'Einzahlen')}
+        ${btn(`openTxModal(null, { type: 'transfer', from: '${acc.id}', to: DB.getActiveAccountId() === '${acc.id}' ? '' : DB.getActiveAccountId(), onSaved: renderAll })`, 'remove', 'Auszahlen')}
+        ${btn(`openPlan('${acc.id}', '')`, 'event_repeat', 'Dauerauftrag')}
+        ${btn(`openSnap('${acc.id}')`, 'fact_check', 'Stand abgleichen')}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ─── Kredite ───────────────────────────────────────────────────────────────
+function renderLoans() {
+  const loans = DB.getAccounts().filter(a => a.type === 'loan');
+  document.getElementById('loans').innerHTML = loans.map(acc => {
+    const s = DB.loanSchedule(acc);
+    const principal = parseFloat(acc.principal) || 0;
+    const paidPct = principal > 0 ? Math.max(0, Math.min(100, (1 - s.restNow / principal) * 100)) : 0;
+    const rate = rulesTo(acc.id).find(r => r.active !== false);
+    const years = {};
+    for (const r of s.rows) {
+      const y = r.date.slice(0, 4);
+      years[y] = years[y] || { interest: 0, principal: 0, rest: 0 };
+      years[y].interest += r.interest; years[y].principal += r.principal; years[y].rest = r.rest;
+    }
+    let fixedRest = null;
+    if (acc.fixedUntil) { const last = s.rows.filter(r => r.date <= acc.fixedUntil).pop(); fixedRest = last ? last.rest : s.restNow; }
+    const payoff = s.payoffDate ? parseYMD(s.payoffDate).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }) : (rate ? 'über 50 Jahre' : 'keine Rate hinterlegt');
+    return `<div class="glass rounded-[28px] p-5 md:p-6">
+      ${cardHead(acc, -s.restNow, `${(acc.interestRate || 0).toLocaleString('de-DE')} % Sollzins`)}
+      <div class="mb-5">
+        <div class="flex justify-between text-xs font-semibold text-on-surface-variant mb-1.5"><span>${Math.round(paidPct)} % getilgt</span><span>von ${fmt(principal)}</span></div>
+        <div class="h-2.5 rounded-full bg-surface-container overflow-hidden"><div class="h-full rounded-full" style="width:${paidPct}%;background:linear-gradient(90deg,#ff9a4d,#e4572e)"></div></div>
+      </div>
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-5">
+        ${stat('Rate', rate ? fmt(rate.amount) + ' / Monat' : '–')}
+        ${stat('Schuldenfrei', payoff)}
+        ${stat('Zinsen noch', fmt(s.totalInterest))}
+        ${fixedRest != null ? stat('Rest bei Zinsbindungsende', fmt(fixedRest)) : stat('Restschuld', fmt(s.restNow))}
+      </div>
+      <details class="mb-4">
+        <summary class="text-sm font-semibold cursor-pointer text-primary">Tilgungsplan nach Jahren</summary>
+        <div class="mt-3 max-h-72 overflow-y-auto"><table class="w-full text-sm min-w-[420px]">
+          <thead><tr class="text-[11px] uppercase tracking-wider text-on-surface-variant"><th class="text-left font-semibold pb-2">Jahr</th><th class="text-right font-semibold pb-2">Zinsen</th><th class="text-right font-semibold pb-2">Tilgung</th><th class="text-right font-semibold pb-2">Restschuld</th></tr></thead>
+          <tbody>${Object.entries(years).map(([y, v]) => `<tr class="border-t border-outline/15"><td class="py-2">${y}</td><td class="py-2 text-right tabular-nums">${fmt(v.interest)}</td><td class="py-2 text-right tabular-nums">${fmt(v.principal)}</td><td class="py-2 text-right tabular-nums font-semibold">${fmt(v.rest)}</td></tr>`).join('')}</tbody>
+        </table></div>
+      </details>
+      <div class="flex flex-wrap gap-2">
+        ${btn(`openTxModal(null, { type: 'transfer', to: '${acc.id}', onSaved: renderAll })`, 'bolt', 'Sondertilgung')}
+        ${btn(`openSnap('${acc.id}')`, 'fact_check', 'Restschuld abgleichen')}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderProperties() {
+  document.getElementById('properties').innerHTML = DB.getAccounts().filter(a => a.type === 'property').map(acc => `
+    <div class="glass rounded-[28px] p-5 md:p-6">
+      ${cardHead(acc, DB.accountValue(acc), 'Immobilie / Sachwert')}
+      ${btn(`openSnap('${acc.id}')`, 'edit', 'Wert aktualisieren')}
+    </div>`).join('');
+}
+
+function renderAll() {
+  renderHero();
+  renderAlloc();
+  renderDepots();
+  renderInterest();
+  renderLoans();
+  renderProperties();
+  const any = DB.getAccounts().some(a => ['investment', 'p2p', 'loan', 'property'].includes(a.type));
+  document.getElementById('emptyState').classList.toggle('hidden', any);
+  document.getElementById('emptyButtons').innerHTML = [['investment', 'ETF-Depot'], ['p2p', 'Bondora Go & Grow'], ['loan', 'Hauskredit'], ['property', 'Immobilie']]
+    .map(([t, l]) => `<button onclick="openAccountModal(null, { type: '${t}', onSaved: renderAll })" class="px-4 py-2 rounded-full bg-primary/15 text-primary text-sm font-semibold">${l}</button>`).join('');
+  const hasSymbols = DB.getAccounts().some(a => (a.positions || []).some(p => p.symbol));
+  document.getElementById('quoteHint').innerHTML = hasSymbols && !QUOTES.hasKey()
+    ? `<a href="settings.html#quotes" class="glass rounded-2xl p-4 mb-5 flex items-center gap-3 text-sm"><span class="material-symbols-outlined text-primary">key</span>
+        <span class="flex-grow">Für automatische Kurse einmalig einen kostenlosen API-Schlüssel hinterlegen.</span><span class="text-primary font-semibold">Einrichten →</span></a>` : '';
+}
+
+// ─── Kurse ─────────────────────────────────────────────────────────────────
+async function refreshQuotes(force) {
+  if (!QUOTES.hasKey()) { location.href = 'settings.html#quotes'; return; }
+  const b = document.getElementById('quoteBtn');
+  b.disabled = true; b.querySelector('.material-symbols-outlined').classList.add('animate-spin');
+  const r = await QUOTES.refreshAll(force);
+  b.disabled = false; b.querySelector('.material-symbols-outlined').classList.remove('animate-spin');
+  if (r.errors.length) toast(r.errors[0], 'error'); else toast(r.updated ? `${r.updated} Kurs(e) aktualisiert` : 'Kurse sind aktuell');
+  renderAll();
+}
+
+// ─── Position-Dialog ───────────────────────────────────────────────────────
+function openPos(accId, posId) {
+  const acc = DB.getAccount(accId);
+  const p = posId ? (acc.positions || []).find(x => x.id === posId) : null;
+  document.getElementById('posTitle').textContent = p ? 'Position bearbeiten' : 'Neue Position';
+  setVal('posId', p ? p.id : ''); setVal('posAcc', accId);
+  setVal('posName', p ? p.name : ''); setVal('posSymbol', p ? p.symbol : ''); setVal('posIsin', p ? p.isin : '');
+  setVal('posShares', p ? p.initialShares || 0 : 0); setVal('posCost', p ? p.initialCost || 0 : 0);
+  setVal('posPrice', p ? p.price : ''); setVal('posCurrency', p ? p.currency || 'EUR' : 'EUR');
+  setVal('posQuery', ''); document.getElementById('posResults').innerHTML = QUOTES.hasKey() ? '' :
+    '<p class="text-xs text-on-surface-variant">Suche braucht einen API-Schlüssel (Einstellungen → Kurse). Du kannst Kürzel und Kurs auch selbst eintragen.</p>';
+  document.getElementById('posDelete').classList.toggle('hidden', !p);
+  showModal('posModal');
+}
+
+async function searchSymbol() {
+  const q = val('posQuery').trim();
+  const el = document.getElementById('posResults');
+  if (!q) return;
+  el.innerHTML = '<p class="text-xs text-on-surface-variant">Suche…</p>';
+  try {
+    const res = await QUOTES.search(q);
+    // German exchanges first: prices in EUR without currency conversion
+    res.sort((a, b) => (b.region === 'XETRA') - (a.region === 'XETRA'));
+    el.innerHTML = res.length ? res.slice(0, 10).map((r, i) => `<button type="button" data-i="${i}" class="text-left px-3 py-2 rounded-xl hover:bg-surface-container">
+        <div class="text-sm font-semibold">${esc(r.name)}</div><div class="text-[11px] text-on-surface-variant">${esc(r.symbol)} · ${esc(r.region)} · ${esc(r.currency)}</div></button>`).join('')
+      : '<p class="text-xs text-on-surface-variant">Nichts gefunden. Tipp: englischen Namen oder Börsenkürzel versuchen.</p>';
+    el.querySelectorAll('button').forEach(b => b.onclick = () => pickSymbol(res[b.dataset.i]));
+  } catch (e) { el.innerHTML = `<p class="text-xs text-error">${esc(e.message)}</p>`; }
+}
+
+async function pickSymbol(r) {
+  setVal('posSymbol', r.symbol);
+  if (!val('posName')) setVal('posName', r.name);
+  setVal('posCurrency', ['EUR', 'USD', 'GBP', 'CHF'].includes(r.currency) ? r.currency : 'EUR');
+  document.getElementById('posResults').innerHTML = '<p class="text-xs text-on-surface-variant">Kurs wird geladen…</p>';
+  try {
+    const q = await QUOTES.quote(r.symbol, r.currency);
+    setVal('posPrice', q.price.toFixed(4));
+    document.getElementById('posResults').innerHTML = `<p class="text-xs text-pos">Kurs ${fmt(q.price)} vom ${fmtDate(q.priceDate)}</p>`;
+  } catch (e) { document.getElementById('posResults').innerHTML = `<p class="text-xs text-error">${esc(e.message)}</p>`; }
+}
+
+document.getElementById('posForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const price = parseFloat(val('posPrice'));
+  const old = val('posId') ? (DB.getAccount(val('posAcc')).positions || []).find(p => p.id === val('posId')) : null;
+  const pos = {
+    id: val('posId') || undefined, name: val('posName'), symbol: val('posSymbol').trim().toUpperCase(), isin: val('posIsin').trim().toUpperCase(),
+    currency: val('posCurrency'), initialShares: parseFloat(val('posShares')) || 0, initialCost: parseFloat(val('posCost')) || 0,
+  };
+  if (price && (!old || old.price !== price)) Object.assign(pos, { price, priceDate: today(), priceAt: Date.now() });
+  DB.savePosition(val('posAcc'), pos);
+  closeModal('posModal'); toast('Gespeichert'); renderAll();
+});
+
+function deletePos() {
+  if (!confirm('Position löschen? Zugehörige Sparpläne werden entfernt, bisherige Käufe bleiben als Umbuchung erhalten.')) return;
+  DB.deletePosition(val('posAcc'), val('posId'));
+  closeModal('posModal'); toast('Gelöscht'); renderAll();
+}
+
+// ─── Sparplan / Dauerauftrag ───────────────────────────────────────────────
+function openPlan(toId, posId, ruleId) {
+  const r = ruleId ? DB.getRecurringRules().find(x => x.id === ruleId) : null;
+  const acc = DB.getAccount(toId);
+  const pos = posId ? (acc.positions || []).find(p => p.id === posId) : null;
+  document.getElementById('planTitle').textContent = pos ? `Sparplan ${pos.name}` : `Dauerauftrag ${acc.name}`;
+  document.getElementById('planFrom').innerHTML = DB.getAccounts().filter(a => a.id !== toId && !['loan', 'property', 'investment'].includes(a.type))
+    .map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('');
+  setVal('planId', r ? r.id : ''); setVal('planTo', toId); setVal('planPos', posId || '');
+  setVal('planAmount', r ? r.amount : ''); setVal('planFreq', r ? r.frequency : 'monthly');
+  setVal('planDay', r ? r.dayOfMonth : 1); setVal('planStart', r ? r.startDate : today()); setVal('planEnd', r ? r.endDate : '');
+  if (r) setVal('planFrom', r.accountId);
+  document.getElementById('planDelete').classList.toggle('hidden', !r);
+  showModal('planModal');
+}
+
+document.getElementById('planForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const acc = DB.getAccount(val('planTo'));
+  const pos = val('planPos') ? (acc.positions || []).find(p => p.id === val('planPos')) : null;
+  const old = val('planId') ? DB.getRecurringRules().find(x => x.id === val('planId')) : null;
+  DB.saveRecurringRule({
+    ...(old || {}), id: val('planId') || undefined, type: 'transfer',
+    accountId: val('planFrom'), toAccountId: acc.id, positionId: pos ? pos.id : undefined,
+    description: pos ? `Sparplan ${pos.name}` : `Einzahlung ${acc.name}`,
+    amount: parseFloat(val('planAmount')), frequency: val('planFreq'), dayOfMonth: parseInt(val('planDay')) || 1,
+    startDate: val('planStart'), endDate: val('planEnd') || undefined, active: old ? old.active : true,
+  });
+  closeModal('planModal'); toast('Gespeichert'); renderAll();
+});
+
+function deletePlan() {
+  if (!confirm('Sparplan beenden? Bisherige Ausführungen bleiben erhalten.')) return;
+  DB.deleteRecurringRule(val('planId'));
+  closeModal('planModal'); toast('Gelöscht'); renderAll();
+}
+
+// ─── Stand abgleichen ──────────────────────────────────────────────────────
+function openSnap(accId) {
+  const acc = DB.getAccount(accId);
+  const loan = acc.type === 'loan';
+  document.getElementById('snapTitle').textContent = loan ? 'Restschuld abgleichen' : acc.type === 'property' ? 'Wert aktualisieren' : 'Stand abgleichen';
+  document.getElementById('snapLabel').textContent = loan ? 'Restschuld laut Bank (€)' : 'Aktueller Stand (€)';
+  document.getElementById('snapHint').textContent = loan
+    ? 'Trag die Restschuld aus dem Online-Banking ein. Ab diesem Datum rechnet die App von dort weiter.'
+    : acc.type === 'property' ? 'Geschätzter Marktwert, z. B. aus einem Immobilien-Bewertungsportal.'
+    : 'Trag den Stand aus der Anbieter-App ein. Ab diesem Datum verzinst die App von dort weiter.';
+  setVal('snapAcc', accId);
+  setVal('snapValue', Math.abs(DB.accountValue(acc)).toFixed(2));
+  setVal('snapDate', today());
+  showModal('snapModal');
+}
+
+document.getElementById('snapForm').addEventListener('submit', e => {
+  e.preventDefault();
+  DB.addSnapshot(val('snapAcc'), val('snapDate'), Math.abs(parseFloat(val('snapValue')) || 0));
+  closeModal('snapModal'); toast('Übernommen'); renderAll();
+});
+
+renderAll();
+QUOTES.refreshAll().then(r => { if (r.updated) renderAll(); });
+</script>
+</body>
+</html>

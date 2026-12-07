@@ -1,4 +1,4 @@
-const CACHE = 'sculpted-ledger-v4';
+const CACHE = 'sculpted-ledger-v5';
 
 const LOCAL_FILES = [
   './',
@@ -7,12 +7,17 @@ const LOCAL_FILES = [
   './planning.html',
   './reports.html',
   './settings.html',
+  './vermoegen.html',
   './manifest.json',
   './icon.svg',
   './js/db.js',
   './js/ui.js',
   './js/sync.js',
   './js/ocr.js',
+  './js/quotes.js',
+  './css/theme.css',
+  './apple-touch-icon.png',
+  './icon-192.png',
   './css/app.css',
   './js/vendor/chart.umd.min.js',
 ];
@@ -23,6 +28,7 @@ const PASSTHROUGH = [
   'login.microsoft.com',
   'graph.microsoft.com',
   'alcdn.msauth.net',
+  'alphavantage.co',
 ];
 
 self.addEventListener('install', e => {

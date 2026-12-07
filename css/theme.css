@@ -1,0 +1,153 @@
+/* Sculpted Ledger – Glas-Theme. Farben als "R G B"-Tripel + Deckkraft, damit Tailwind-Klassen beide Modi bedienen. */
+:root {
+  color-scheme: light;
+  --c-bg: 241 234 228;            --a-bg: 1;
+  --c-glass: 255 255 255;         --a-glass: .58;
+  --a-low: .5; --a-mid: .66; --a-high: .78; --a-dim: .9;
+  --c-ink: 34 24 20;
+  --c-ink-2: 112 96 88;
+  --c-line: 150 134 124;
+  --c-line-2: 196 182 172;
+  --c-accent: 226 84 30;
+  --c-accent-2: 196 64 18;
+  --c-on-accent: 255 255 255;
+  --c-pos: 21 128 61;
+  --c-neg: 200 40 48;
+  --c-info: 29 78 216;
+  --c-warn: 180 83 9;
+  --glass-border: rgba(255, 255, 255, .75);
+  --glass-shadow: 0 10px 40px -12px rgba(92, 52, 30, .28), inset 0 1px 0 rgba(255, 255, 255, .9);
+  --recess-shadow: inset 0 1px 2px rgba(92, 52, 30, .12);
+  --glow-1: rgba(255, 138, 76, .55);
+  --glow-2: rgba(176, 72, 92, .35);
+  --glow-3: rgba(255, 205, 160, .7);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --c-bg: 13 10 9;
+    --c-glass: 255 255 255;       --a-glass: .055;
+    --a-low: .045; --a-mid: .08; --a-high: .11; --a-dim: .16;
+    --c-ink: 246 239 234;
+    --c-ink-2: 170 157 148;
+    --c-line: 128 117 109;
+    --c-line-2: 82 74 69;
+    --c-accent: 255 122 54;
+    --c-accent-2: 234 92 28;
+    --c-on-accent: 255 255 255;
+    --c-pos: 74 222 128;
+    --c-neg: 255 107 107;
+    --c-info: 125 168 255;
+    --c-warn: 251 191 36;
+    --glass-border: rgba(255, 255, 255, .08);
+    --glass-shadow: 0 18px 50px -18px rgba(0, 0, 0, .7), inset 0 1px 0 rgba(255, 255, 255, .07);
+    --recess-shadow: inset 0 1px 3px rgba(0, 0, 0, .45);
+    --glow-1: rgba(255, 106, 43, .32);
+    --glow-2: rgba(138, 45, 59, .38);
+    --glow-3: rgba(120, 60, 20, .35);
+  }
+}
+
+html { background: rgb(var(--c-bg)); }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Inter", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  background: transparent !important;
+  color: rgb(var(--c-ink));
+}
+.font-headline, h1, h2, h3 {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", "Inter", system-ui, sans-serif;
+  letter-spacing: -.02em;
+}
+
+/* Warmer, unscharfer Lichthintergrund */
+body::before {
+  content: ""; position: fixed; inset: -10%; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(42% 38% at 12% 8%, var(--glow-1), transparent 70%),
+    radial-gradient(40% 45% at 92% 18%, var(--glow-2), transparent 70%),
+    radial-gradient(55% 50% at 70% 100%, var(--glow-3), transparent 70%),
+    rgb(var(--c-bg));
+  filter: blur(20px);
+}
+
+.material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+
+/* Glas-Oberflächen */
+.sculpted-shadow, .glass {
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  backdrop-filter: blur(24px) saturate(170%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+.glass { background: rgb(var(--c-glass) / var(--a-glass)); }
+.sculpted-recessed {
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--recess-shadow);
+}
+.rounded-2xl { border-radius: 22px; }
+.rounded-xl  { border-radius: 14px; }
+
+/* Glänzende Kupfer-Karte (Hero) */
+.hero-card {
+  position: relative; overflow: hidden; color: #fff;
+  background: linear-gradient(135deg, #ff9a4d 0%, #f0602a 38%, #b83a2a 72%, #6e2232 100%);
+  border: 1px solid rgba(255, 255, 255, .22);
+  box-shadow: 0 24px 60px -20px rgba(226, 84, 30, .65), inset 0 1px 0 rgba(255, 255, 255, .35);
+}
+.hero-card::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(80% 60% at 0% 0%, rgba(255, 255, 255, .35), transparent 60%),
+    radial-gradient(60% 80% at 100% 100%, rgba(0, 0, 0, .25), transparent 60%);
+}
+.hero-card > * { position: relative; }
+.hero-chip { background: rgba(255, 255, 255, .18); border: 1px solid rgba(255, 255, 255, .25); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+
+/* Runde Schnellaktion */
+.action-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  font-size: 11px; font-weight: 600; color: rgb(var(--c-ink-2));
+}
+.action-btn > span:first-child {
+  width: 52px; height: 52px; border-radius: 18px; display: grid; place-items: center;
+  background: rgb(var(--c-glass) / var(--a-mid)); border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow); color: rgb(var(--c-ink));
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  transition: transform .15s ease;
+}
+.action-btn:active > span:first-child { transform: scale(.94); }
+
+/* Formularfelder im Glas-Look */
+input, select, textarea { color: rgb(var(--c-ink)); }
+input::placeholder, textarea::placeholder { color: rgb(var(--c-ink-2) / .7); }
+select option { background: rgb(var(--c-bg)); color: rgb(var(--c-ink)); }
+[type=date]::-webkit-calendar-picker-indicator { opacity: .6; }
+@media (prefers-color-scheme: dark) { [type=date]::-webkit-calendar-picker-indicator { filter: invert(1); } }
+
+/* Statusfarben aus Tailwind-Paletten an das Theme binden */
+.text-green-600, .text-green-700, .text-green-800 { color: rgb(var(--c-pos)) !important; }
+.text-red-600, .text-red-700 { color: rgb(var(--c-neg)) !important; }
+.text-blue-700, .text-blue-800, .text-blue-900 { color: rgb(var(--c-info)) !important; }
+.text-orange-800 { color: rgb(var(--c-warn)) !important; }
+.bg-green-50, .bg-green-100 { background-color: rgb(var(--c-pos) / .12) !important; }
+.bg-red-50 { background-color: rgb(var(--c-neg) / .12) !important; }
+.bg-blue-50 { background-color: rgb(var(--c-info) / .1) !important; }
+.bg-orange-50 { background-color: rgb(var(--c-warn) / .12) !important; }
+.border-green-200, .border-green-600 { border-color: rgb(var(--c-pos) / .35) !important; }
+.border-red-200 { border-color: rgb(var(--c-neg) / .35) !important; }
+.border-blue-200 { border-color: rgb(var(--c-info) / .3) !important; }
+.border-orange-200 { border-color: rgb(var(--c-warn) / .35) !important; }
+.hover\:bg-red-50:hover { background-color: rgb(var(--c-neg) / .12) !important; }
+
+/* Modale Dialoge: kräftigeres Glas */
+[data-modal-backdrop] > div { background: rgb(var(--c-bg) / .86); -webkit-backdrop-filter: blur(30px) saturate(160%); backdrop-filter: blur(30px) saturate(160%); }
+
+/* Dünne Scrollbars */
+* { scrollbar-width: thin; scrollbar-color: rgb(var(--c-line) / .4) transparent; }
+
+/* Platz für Notch/Statusleiste und die schwebende Tab-Leiste am iPhone */
+@media (max-width: 767px) {
+  main { padding-top: calc(env(safe-area-inset-top) + 76px) !important; padding-bottom: calc(env(safe-area-inset-bottom) + 112px) !important; }
+}

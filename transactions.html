@@ -4,43 +4,40 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
 <title>Transaktionen | Sculpted Ledger</title>
-<meta name="theme-color" content="#9c3e00"/>
+<meta name="theme-color" content="#f1eae4" media="(prefers-color-scheme: light)"/>
+<meta name="theme-color" content="#0d0a09" media="(prefers-color-scheme: dark)"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
-<meta name="apple-mobile-web-app-status-bar-style" content="default"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="apple-mobile-web-app-title" content="Sculpted Ledger"/>
 <link rel="manifest" href="manifest.json"/>
-<link rel="apple-touch-icon" href="icon.svg"/>
+<link rel="apple-touch-icon" href="apple-touch-icon.png"/>
+<link rel="icon" href="icon.svg" type="image/svg+xml"/>
 <link rel="stylesheet" href="css/app.css"/>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&family=Inter:wght@400;500;600&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="css/theme.css"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 <script src="js/db.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/sync.js"></script>
 <script src="js/ocr.js"></script>
-<style>
-  .material-symbols-outlined{ font-variation-settings:'FILL' 0,'wght' 400,'GRAD' 0,'opsz' 24 }
-  .sculpted-shadow{ box-shadow:-4px -4px 10px #ffffff,4px 4px 10px #ccd5df }
-  .sculpted-recessed{ box-shadow:inset -2px -2px 5px #ffffff,inset 2px 2px 5px #ccd5df }
-  body{ font-family:'Inter',sans-serif }
-</style>
 </head>
-<body class="bg-background text-on-surface flex min-h-screen">
+<body class="text-on-surface flex min-h-screen">
 
 <div id="sidebar"></div>
 
-<main class="flex-grow min-w-0 md:ml-64 px-4 pt-20 pb-28 md:p-8">
+<main class="flex-grow min-w-0 md:ml-72 px-4 pt-20 pb-28 md:p-8">
 
   <!-- Header -->
   <header class="flex flex-wrap justify-between items-center mb-6 gap-3">
-    <h1 class="font-headline font-extrabold text-2xl text-primary">Transaktionen</h1>
+    <h1 class="font-headline font-bold text-3xl md:text-4xl">Buchungen</h1>
     <div class="flex gap-3">
       <button onclick="showModal('scanModal')"
         class="flex items-center gap-2 bg-surface-container-low sculpted-shadow px-5 py-2.5 rounded-xl font-semibold text-sm text-on-surface hover:bg-surface-container transition-colors">
         <span class="material-symbols-outlined text-base">document_scanner</span> Beleg scannen
       </button>
-      <button onclick="openTxModal(null)"
+      <button onclick="openTxModal(null, { onSaved: rerender })"
         class="flex items-center gap-2 bg-primary text-on-primary px-5 py-2.5 rounded-xl font-semibold text-sm hover:bg-primary-dim transition-colors sculpted-shadow">
-        <span class="material-symbols-outlined text-base">add</span> Neue Transaktion
+        <span class="material-symbols-outlined text-base">add</span> Neue Buchung
       </button>
     </div>
   </header>
@@ -78,6 +75,7 @@
           <option value="">Alle</option>
           <option value="income">Einnahmen</option>
           <option value="expense">Ausgaben</option>
+          <option value="transfer">Umbuchungen</option>
         </select>
       </div>
       <div>
@@ -282,51 +280,6 @@
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 </style>
 
-<!-- Transaction Modal -->
-<div id="txModal" class="hidden fixed inset-0 bg-black/30 backdrop-blur-sm z-[100] flex items-center justify-center p-4" data-modal-backdrop>
-  <div class="bg-surface-container-lowest rounded-2xl sculpted-shadow w-full max-w-md p-6" onclick="event.stopPropagation()">
-    <div class="flex justify-between items-center mb-5">
-      <h3 class="font-headline font-bold text-lg" id="txModalTitle">Transaktion</h3>
-      <button onclick="closeModal('txModal')"><span class="material-symbols-outlined text-outline">close</span></button>
-    </div>
-    <form id="txForm" class="flex flex-col gap-4">
-      <input type="hidden" id="txId"/>
-      <div class="flex gap-2">
-        <button type="button" id="btnExpense" onclick="setTxType('expense')" class="flex-1 py-2 rounded-xl text-sm font-bold border-2">Ausgabe</button>
-        <button type="button" id="btnIncome"  onclick="setTxType('income')"  class="flex-1 py-2 rounded-xl text-sm font-bold border-2">Einnahme</button>
-      </div>
-      <input type="hidden" id="txType" value="expense"/>
-      <div class="grid grid-cols-2 gap-3">
-        <div>
-          <label class="text-xs font-semibold text-on-surface-variant block mb-1">Betrag (€)</label>
-          <input id="txAmount" type="number" step="0.01" min="0.01" required placeholder="0,00"
-            class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm font-semibold"/>
-        </div>
-        <div>
-          <label class="text-xs font-semibold text-on-surface-variant block mb-1">Datum</label>
-          <input id="txDate" type="date" required
-            class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"/>
-        </div>
-      </div>
-      <div>
-        <label class="text-xs font-semibold text-on-surface-variant block mb-1">Kategorie</label>
-        <select id="txCategory" class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"></select>
-      </div>
-      <div>
-        <label class="text-xs font-semibold text-on-surface-variant block mb-1">Beschreibung</label>
-        <input id="txDesc" type="text" placeholder="Wofür?"
-          class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"/>
-      </div>
-      <div class="flex gap-3 pt-2">
-        <button type="button" onclick="closeModal('txModal')"
-          class="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-surface-container-low sculpted-shadow">Abbrechen</button>
-        <button type="submit"
-          class="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-primary text-on-primary hover:bg-primary-dim">Speichern</button>
-      </div>
-    </form>
-  </div>
-</div>
-
 <script>
 DB.init();
 document.getElementById('sidebar').innerHTML = renderSidebar('transactions');
@@ -357,7 +310,7 @@ function initFilters() {
 
   const cats = DB.getCategories();
   document.getElementById('filterCat').innerHTML = '<option value="">Alle</option>' +
-    cats.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+    cats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
 }
 
 function clearFilters() {
@@ -387,7 +340,7 @@ function renderList() {
 
   // Summary
   let inc = 0, exp = 0;
-  txs.forEach(t => { if (t.type === 'income') inc += t.amount; else exp += t.amount; });
+  txs.forEach(t => { if (t.type === 'income') inc += t.amount; else if (t.type === 'expense') exp += t.amount; });
   document.getElementById('listSummary').innerHTML = [
     { label:'Einnahmen', val: fmt(inc), color: 'text-green-700', bg: 'bg-green-50' },
     { label:'Ausgaben',  val: fmt(exp), color: 'text-red-700',   bg: 'bg-red-50'   },
@@ -405,7 +358,7 @@ function renderList() {
   let running = acc ? acc.initialBalance : 0;
   const balMap = {};
   for (const t of allSorted) {
-    running += t.type === 'income' ? t.amount : -t.amount;
+    running += DB.signed(t, accountId);
     balMap[t.id] = running;
   }
 
@@ -420,15 +373,13 @@ function renderList() {
   tbody.innerHTML = reversed.map(t => `
     <tr class="hover:bg-surface-container-low/50 transition-colors group">
       <td class="px-4 py-3 text-on-surface-variant text-xs font-mono">${fmtDate(t.date)}</td>
-      <td class="px-4 py-3 text-on-surface font-medium">${t.description || '–'}</td>
-      <td class="px-4 py-3">${categoryBadge(t.categoryId)}</td>
-      <td class="px-4 py-3 text-right font-bold ${t.type==='income'?'text-green-700':'text-red-700'}">
-        ${t.type==='income'?'+':'−'}${fmt(t.amount)}
-      </td>
+      <td class="px-4 py-3 text-on-surface font-medium">${esc(t.description || '–')}</td>
+      <td class="px-4 py-3">${txBadge(t, accountId)}</td>
+      <td class="px-4 py-3 text-right">${amountHTML(DB.signed(t, accountId), 'font-semibold')}</td>
       <td class="px-4 py-3 text-right font-bold text-on-surface text-xs">${balMap[t.id]!=null ? fmt(balMap[t.id]) : ''}</td>
       <td class="px-4 py-3 text-right">
-        <div class="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-          <button onclick="editTx('${t.id}')" class="text-outline hover:text-primary p-1 rounded-lg hover:bg-surface-container">
+        <div class="flex justify-end gap-1 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
+          <button onclick="editTx('${t.id}', rerender)" class="text-outline hover:text-primary p-1 rounded-lg hover:bg-surface-container">
             <span class="material-symbols-outlined text-base">edit</span>
           </button>
           <button onclick="deleteTx('${t.id}')" class="text-outline hover:text-error p-1 rounded-lg hover:bg-red-50">
@@ -463,11 +414,9 @@ function renderBalance() {
         ${fmtDate(r.date)}
         ${r.isPlanned ? '<span class="ml-1 text-[10px] not-italic text-outline bg-surface-container px-1.5 py-0.5 rounded-full">geplant</span>' : ''}
       </td>
-      <td class="px-4 py-3 text-on-surface font-medium">${r.description || '–'}</td>
-      <td class="px-4 py-3">${categoryBadge(r.categoryId)}</td>
-      <td class="px-4 py-3 text-right font-bold ${r.type==='income'?'text-green-700':'text-red-700'}">
-        ${r.type==='income'?'+':'−'}${fmt(r.amount)}
-      </td>
+      <td class="px-4 py-3 text-on-surface font-medium">${esc(r.description || '–')}</td>
+      <td class="px-4 py-3">${txBadge(r, accountId)}</td>
+      <td class="px-4 py-3 text-right">${amountHTML(r.delta, 'font-semibold')}</td>
       <td class="px-4 py-3 text-right font-bold text-on-surface ${r.runningBalance < 0 ? 'text-error' : ''}">
         ${fmt(r.runningBalance)}
       </td>
@@ -475,58 +424,15 @@ function renderBalance() {
   `).join('');
 }
 
-// ─── TX Modal ─────────────────────────────────────────────────────────────
-function setTxType(type) {
-  document.getElementById('txType').value = type;
-  const cats = DB.getCategories().filter(c => c.type === type);
-  document.getElementById('txCategory').innerHTML = cats.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
-  document.getElementById('btnExpense').className =
-    `flex-1 py-2 rounded-xl text-sm font-bold border-2 transition-all ${type==='expense'?'bg-error/10 border-error text-error':'border-surface-container text-on-surface-variant'}`;
-  document.getElementById('btnIncome').className =
-    `flex-1 py-2 rounded-xl text-sm font-bold border-2 transition-all ${type==='income'?'bg-green-100 border-green-600 text-green-700':'border-surface-container text-on-surface-variant'}`;
-}
-
-function openTxModal(tx) {
-  document.getElementById('txModalTitle').textContent = tx ? 'Bearbeiten' : 'Neue Transaktion';
-  document.getElementById('txId').value = tx ? tx.id : '';
-  document.getElementById('txDate').value = tx ? tx.date : today();
-  document.getElementById('txAmount').value = tx ? tx.amount : '';
-  document.getElementById('txDesc').value = tx ? tx.description : '';
-  setTxType(tx ? tx.type : 'expense');
-  if (tx) setTimeout(() => { document.getElementById('txCategory').value = tx.categoryId; }, 0);
-  showModal('txModal');
-}
-
-function editTx(id) {
-  const tx = DB.getTransactions(DB.getActiveAccountId()).find(t => t.id === id);
-  if (tx) openTxModal(tx);
-}
+const rerender = () => currentTab === 'list' ? renderList() : renderBalance();
 
 function deleteTx(id) {
-  if (!confirm('Transaktion löschen?')) return;
+  if (!confirm('Buchung löschen?')) return;
   DB.deleteTransaction(id);
-  toast('Gelöscht.');
-  renderList();
+  toast('Gelöscht');
+  rerender();
 }
 
-document.getElementById('txForm').addEventListener('submit', e => {
-  e.preventDefault();
-  const id = document.getElementById('txId').value;
-  DB.saveTransaction({
-    id: id || undefined,
-    accountId: DB.getActiveAccountId(),
-    date: document.getElementById('txDate').value,
-    amount: parseFloat(document.getElementById('txAmount').value),
-    type: document.getElementById('txType').value,
-    categoryId: document.getElementById('txCategory').value,
-    description: document.getElementById('txDesc').value,
-  });
-  closeModal('txModal');
-  toast('Gespeichert!');
-  currentTab === 'list' ? renderList() : renderBalance();
-});
-
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 
 // ─── Receipt Scan ──────────────────────────────────────────────────────────
 let scanFile = null;
@@ -574,7 +480,7 @@ function fillScanForm(r) {
   // Fill category select
   const cats = DB.getCategories().filter(c => c.type === 'expense');
   const sel  = document.getElementById('scanCat');
-  sel.innerHTML = cats.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+  sel.innerHTML = cats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
   sel.value = r.categoryId;
   // Raw text
   document.getElementById('scanRawText').textContent = r.rawText.substring(0, 500);
@@ -594,8 +500,8 @@ async function createFromScan() {
   if (scanFile) await OCR.saveImage(tx.id, scanFile);
   closeModal('scanModal');
   resetScan();
-  toast('✓ Transaktion aus Beleg erstellt!');
-  renderList();
+  toast('Buchung aus Beleg erstellt');
+  rerender();
 }
 
 function resetScan() {
@@ -611,6 +517,7 @@ function resetScan() {
 // ─── Start ────────────────────────────────────────────────────────────────
 initFilters();
 setTab(currentTab);
+if (location.hash === '#scan') showModal('scanModal');
 </script>
 </body>
 </html>

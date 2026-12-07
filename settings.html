@@ -4,31 +4,29 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
 <title>Einstellungen | Sculpted Ledger</title>
-<meta name="theme-color" content="#9c3e00"/>
+<meta name="theme-color" content="#f1eae4" media="(prefers-color-scheme: light)"/>
+<meta name="theme-color" content="#0d0a09" media="(prefers-color-scheme: dark)"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
-<meta name="apple-mobile-web-app-status-bar-style" content="default"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="apple-mobile-web-app-title" content="Sculpted Ledger"/>
 <link rel="manifest" href="manifest.json"/>
-<link rel="apple-touch-icon" href="icon.svg"/>
+<link rel="apple-touch-icon" href="apple-touch-icon.png"/>
+<link rel="icon" href="icon.svg" type="image/svg+xml"/>
 <link rel="stylesheet" href="css/app.css"/>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&family=Inter:wght@400;500;600&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="css/theme.css"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
 <script src="js/db.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/sync.js"></script>
-<style>
-  .material-symbols-outlined{ font-variation-settings:'FILL' 0,'wght' 400,'GRAD' 0,'opsz' 24 }
-  .sculpted-shadow{ box-shadow:-4px -4px 10px #ffffff,4px 4px 10px #ccd5df }
-  .sculpted-recessed{ box-shadow:inset -2px -2px 5px #ffffff,inset 2px 2px 5px #ccd5df }
-  body{ font-family:'Inter',sans-serif }
-</style>
+<script src="js/quotes.js"></script>
 </head>
-<body class="bg-background text-on-surface flex min-h-screen">
+<body class="text-on-surface flex min-h-screen">
 
 <div id="sidebar"></div>
 
-<main class="flex-grow min-w-0 md:ml-64 px-4 pt-20 pb-28 md:p-8 max-w-5xl">
+<main class="flex-grow min-w-0 md:ml-72 px-4 pt-20 pb-28 md:p-8 max-w-5xl">
 
-  <h1 class="font-headline font-extrabold text-2xl text-primary mb-8">Einstellungen</h1>
+  <h1 class="font-headline font-bold text-3xl md:text-4xl mb-6">Einstellungen</h1>
 
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
 
@@ -36,12 +34,12 @@
     <section class="bg-surface-container-lowest sculpted-shadow rounded-2xl p-6">
       <div class="flex justify-between items-center mb-5">
         <h2 class="font-headline font-bold text-base text-on-surface">Konten</h2>
-        <button onclick="openAccModal(null)"
+        <button onclick="openAccountModal(null, { onSaved: accountsChanged })"
           class="flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
           <span class="material-symbols-outlined text-base">add</span> Neues Konto
         </button>
       </div>
-      <div id="accountsList" class="flex flex-col gap-3"></div>
+      <div id="accountsList" class="flex flex-col gap-2"></div>
     </section>
 
     <!-- ── Kategorien ────────────────────────────────────────────── -->
@@ -111,6 +109,29 @@
     </div>
   </section>
 
+  <!-- ── Kurse ───────────────────────────────────────────────────────────── -->
+  <section id="quotes" class="mt-8 bg-surface-container-lowest sculpted-shadow rounded-2xl p-6">
+    <div class="flex items-center gap-3 mb-4">
+      <span class="w-10 h-10 rounded-xl bg-primary/15 text-primary grid place-items-center"><span class="material-symbols-outlined">candlestick_chart</span></span>
+      <div>
+        <h2 class="font-headline font-bold text-base text-on-surface">Automatische Kurse</h2>
+        <p class="text-xs text-on-surface-variant">ETF- und Aktienkurse über Alpha Vantage (kostenlos, ca. 25 Abfragen pro Tag)</p>
+      </div>
+    </div>
+    <ol class="text-sm text-on-surface-variant space-y-1.5 list-decimal list-inside mb-4">
+      <li>Auf <strong class="text-on-surface">alphavantage.co</strong> → „Get your free API key“ – nur E-Mail-Adresse nötig.</li>
+      <li>Den Schlüssel hier einfügen und testen.</li>
+      <li>Bei Positionen das Börsenkürzel eintragen, z. B. <code class="text-on-surface">EUNL.DEX</code> (XETRA, Kurs in Euro) – oder in der Positionssuche wählen.</li>
+    </ol>
+    <div class="flex flex-wrap gap-2">
+      <input id="avKeyInput" type="text" autocomplete="off" spellcheck="false" placeholder="API-Schlüssel"
+        class="flex-grow min-w-[200px] bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm font-mono"/>
+      <button onclick="saveQuoteKey()" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-surface-container">Speichern</button>
+      <button onclick="testQuoteKey()" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-primary text-on-primary">Testen</button>
+    </div>
+    <p id="avStatus" class="text-xs text-on-surface-variant mt-3"></p>
+  </section>
+
   <!-- ── Export / Import ────────────────────────────────────────────────── -->
   <section id="export" class="mt-8 bg-surface-container-lowest sculpted-shadow rounded-2xl p-6">
     <h2 class="font-headline font-bold text-base text-on-surface mb-5">Daten Export / Import</h2>
@@ -153,56 +174,6 @@
   </section>
 
 </main>
-
-<!-- Account Modal -->
-<div id="accModal" class="hidden fixed inset-0 bg-black/30 backdrop-blur-sm z-[100] flex items-center justify-center p-4" data-modal-backdrop>
-  <div class="bg-surface-container-lowest rounded-2xl sculpted-shadow w-full max-w-md p-6" onclick="event.stopPropagation()">
-    <div class="flex justify-between items-center mb-5">
-      <h3 class="font-headline font-bold text-lg" id="accModalTitle">Neues Konto</h3>
-      <button onclick="closeModal('accModal')"><span class="material-symbols-outlined text-outline">close</span></button>
-    </div>
-    <form id="accForm" class="flex flex-col gap-4">
-      <input type="hidden" id="accId"/>
-      <div>
-        <label class="text-xs font-semibold text-on-surface-variant block mb-1">Kontoname</label>
-        <input id="accName" type="text" required placeholder="z.B. Girokonto"
-          class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm"/>
-      </div>
-      <div class="grid grid-cols-2 gap-3">
-        <div>
-          <label class="text-xs font-semibold text-on-surface-variant block mb-1">Kontotyp</label>
-          <select id="accType" class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm">
-            <option value="checking">Girokonto</option>
-            <option value="savings">Sparkonto</option>
-            <option value="cash">Bar</option>
-            <option value="credit">Kreditkarte</option>
-            <option value="investment">Investment</option>
-          </select>
-        </div>
-        <div>
-          <label class="text-xs font-semibold text-on-surface-variant block mb-1">Währung</label>
-          <select id="accCurrency" class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm">
-            <option value="EUR">EUR €</option>
-            <option value="USD">USD $</option>
-            <option value="CHF">CHF</option>
-            <option value="GBP">GBP £</option>
-          </select>
-        </div>
-      </div>
-      <div>
-        <label class="text-xs font-semibold text-on-surface-variant block mb-1">Anfangssaldo (€)</label>
-        <input id="accBalance" type="number" step="0.01" value="0"
-          class="w-full bg-surface-container-low sculpted-recessed border-none rounded-xl px-4 py-2.5 text-sm font-semibold"/>
-      </div>
-      <div class="flex gap-3 pt-2">
-        <button type="button" onclick="closeModal('accModal')"
-          class="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-surface-container-low sculpted-shadow">Abbrechen</button>
-        <button type="submit"
-          class="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-primary text-on-primary hover:bg-primary-dim">Speichern</button>
-      </div>
-    </form>
-  </div>
-</div>
 
 <!-- Category Modal -->
 <div id="catModal" class="hidden fixed inset-0 bg-black/30 backdrop-blur-sm z-[100] flex items-center justify-center p-4" data-modal-backdrop>
@@ -251,78 +222,51 @@
 DB.init();
 document.getElementById('sidebar').innerHTML = renderSidebar('settings');
 
-const ACC_TYPE_LABELS = {
-  checking:'Girokonto', savings:'Sparkonto',
-  cash:'Bar', credit:'Kreditkarte', investment:'Investment'
-};
-
 // ─── Accounts ─────────────────────────────────────────────────────────────
+function accountsChanged() {
+  renderAccounts();
+  document.getElementById('sidebar').innerHTML = renderSidebar('settings');
+}
+
 function renderAccounts() {
-  const accounts = DB.getAccounts();
   const activeId = DB.getActiveAccountId();
-  document.getElementById('accountsList').innerHTML = accounts.map(a => `
-    <div class="flex items-center justify-between p-3 rounded-xl ${a.id === activeId ? 'bg-primary/5 border border-primary/20' : 'bg-surface-container-low'} sculpted-recessed group">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-surface-container flex items-center justify-center text-primary sculpted-shadow">
-          <span class="material-symbols-outlined text-base" style="font-variation-settings:'FILL' 1">
-            ${a.type === 'savings' ? 'savings' : a.type === 'credit' ? 'credit_card' : a.type === 'cash' ? 'payments' : a.type === 'investment' ? 'trending_up' : 'account_balance'}
-          </span>
-        </div>
-        <div>
-          <div class="font-semibold text-sm text-on-surface">${a.name}
-            ${a.id === activeId ? '<span class="ml-2 text-[10px] bg-primary/15 text-primary px-1.5 py-0.5 rounded-full font-bold">Aktiv</span>' : ''}
-          </div>
-          <div class="text-xs text-on-surface-variant">${ACC_TYPE_LABELS[a.type]||a.type} · ${a.currency || 'EUR'}</div>
-        </div>
-      </div>
-      <div class="flex items-center gap-2">
-        <div class="text-sm font-bold text-on-surface">${fmt(DB.getBalance(a.id))}</div>
-        <button onclick="openAccModal('${a.id}')" class="text-outline hover:text-primary p-1 rounded-lg opacity-0 group-hover:opacity-100">
-          <span class="material-symbols-outlined text-base">edit</span>
-        </button>
-        ${accounts.length > 1 ? `<button onclick="deleteAcc('${a.id}')" class="text-outline hover:text-error p-1 rounded-lg opacity-0 group-hover:opacity-100">
-          <span class="material-symbols-outlined text-base">delete</span>
-        </button>` : ''}
-      </div>
-    </div>
-  `).join('');
+  document.getElementById('accountsList').innerHTML = DB.getAccounts().map(a => {
+    const t = ACCOUNT_TYPES[a.type] || ACCOUNT_TYPES.checking;
+    const v = DB.accountValue(a);
+    return `<button onclick="openAccountModal(DB.getAccount('${a.id}'), { onSaved: accountsChanged })"
+      class="flex items-center gap-3 p-3 rounded-2xl text-left transition-colors ${a.id === activeId ? 'bg-primary/10' : 'bg-surface-container-low hover:bg-surface-container'}">
+      <span class="w-10 h-10 rounded-2xl bg-primary/15 text-primary grid place-items-center shrink-0"><span class="material-symbols-outlined text-[20px]">${t.icon}</span></span>
+      <span class="flex-grow min-w-0">
+        <span class="block text-sm font-semibold truncate">${esc(a.name)}${a.id === activeId ? ' <span class="ml-1 text-[10px] bg-primary/15 text-primary px-1.5 py-0.5 rounded-full font-bold">aktiv</span>' : ''}</span>
+        <span class="block text-xs text-on-surface-variant truncate">${esc(a.bank ? a.bank + ' · ' : '')}${t.label}</span>
+      </span>
+      <span class="text-sm font-semibold tabular-nums ${v < 0 ? 'text-error' : ''}">${fmt(v)}</span>
+      <span class="material-symbols-outlined text-[18px] text-on-surface-variant">chevron_right</span>
+    </button>`;
+  }).join('');
 }
 
-function openAccModal(id) {
-  const acc = id ? DB.getAccounts().find(a => a.id === id) : null;
-  document.getElementById('accModalTitle').textContent = acc ? 'Konto bearbeiten' : 'Neues Konto';
-  document.getElementById('accId').value = acc ? acc.id : '';
-  document.getElementById('accName').value = acc ? acc.name : '';
-  document.getElementById('accType').value = acc ? acc.type : 'checking';
-  document.getElementById('accCurrency').value = acc ? (acc.currency || 'EUR') : 'EUR';
-  document.getElementById('accBalance').value = acc ? acc.initialBalance : 0;
-  showModal('accModal');
+// ─── Kurse ─────────────────────────────────────────────────────────────────
+function renderQuoteKey() {
+  setVal('avKeyInput', DB.getSettings().avKey || '');
+  document.getElementById('avStatus').innerHTML = QUOTES.hasKey()
+    ? '<span class="text-pos font-semibold">Schlüssel hinterlegt – Kurse werden automatisch aktualisiert.</span>'
+    : 'Noch kein Schlüssel hinterlegt. Ohne Schlüssel kannst du Kurse von Hand eintragen.';
 }
 
-function deleteAcc(id) {
-  if (!confirm('Konto und alle zugehörigen Daten löschen?')) return;
-  DB.deleteAccount(id);
-  toast('Konto gelöscht.');
-  renderAccounts();
-  document.getElementById('sidebar').innerHTML = renderSidebar('settings');
+function saveQuoteKey() {
+  DB.saveSettings({ avKey: val('avKeyInput').trim() });
+  renderQuoteKey();
+  toast('Gespeichert');
 }
 
-document.getElementById('accForm').addEventListener('submit', e => {
-  e.preventDefault();
-  const id = document.getElementById('accId').value;
-  DB.saveAccount({
-    id: id || undefined,
-    name: document.getElementById('accName').value,
-    type: document.getElementById('accType').value,
-    currency: document.getElementById('accCurrency').value,
-    initialBalance: parseFloat(document.getElementById('accBalance').value) || 0,
-    createdAt: id ? undefined : new Date().toISOString(),
-  });
-  closeModal('accModal');
-  toast('Gespeichert!');
-  renderAccounts();
-  document.getElementById('sidebar').innerHTML = renderSidebar('settings');
-});
+async function testQuoteKey() {
+  saveQuoteKey();
+  try {
+    const q = await QUOTES.quote('EUNL.DEX', 'EUR');
+    toast(`Funktioniert: MSCI World ${fmt(q.price)}`);
+  } catch (e) { toast(e.message, 'error'); }
+}
 
 // ─── Categories ────────────────────────────────────────────────────────────
 let catFilter = 'all';
@@ -351,7 +295,7 @@ function renderCats() {
           <div class="text-xs text-on-surface-variant">${c.type === 'income' ? 'Einnahme' : 'Ausgabe'}</div>
         </div>
       </div>
-      <div class="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+      <div class="flex gap-1 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
         <button onclick="openCatModal('${c.id}')" class="text-outline hover:text-primary p-1 rounded-lg hover:bg-surface-container">
           <span class="material-symbols-outlined text-base">edit</span>
         </button>
@@ -514,12 +458,11 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 // ─── Start ────────────────────────────────────────────────────────────────
 renderAccounts();
+renderQuoteKey();
 renderCats();
 renderSyncUI();
 
-if (location.hash === '#export') {
-  document.getElementById('export').scrollIntoView({ behavior: 'smooth' });
-}
+if (location.hash) { const t = document.querySelector(location.hash); if (t) t.scrollIntoView({ behavior: 'smooth' }); }
 </script>
 </body>
 </html>

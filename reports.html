@@ -4,33 +4,30 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
 <title>Berichte | Sculpted Ledger</title>
-<meta name="theme-color" content="#9c3e00"/>
+<meta name="theme-color" content="#f1eae4" media="(prefers-color-scheme: light)"/>
+<meta name="theme-color" content="#0d0a09" media="(prefers-color-scheme: dark)"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
-<meta name="apple-mobile-web-app-status-bar-style" content="default"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="apple-mobile-web-app-title" content="Sculpted Ledger"/>
 <link rel="manifest" href="manifest.json"/>
-<link rel="apple-touch-icon" href="icon.svg"/>
+<link rel="apple-touch-icon" href="apple-touch-icon.png"/>
+<link rel="icon" href="icon.svg" type="image/svg+xml"/>
 <link rel="stylesheet" href="css/app.css"/>
+<link rel="stylesheet" href="css/theme.css"/>
 <script src="js/vendor/chart.umd.min.js"></script>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&family=Inter:wght@400;500;600&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
 <script src="js/db.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/sync.js"></script>
-<style>
-  .material-symbols-outlined{ font-variation-settings:'FILL' 0,'wght' 400,'GRAD' 0,'opsz' 24 }
-  .sculpted-shadow{ box-shadow:-4px -4px 10px #ffffff,4px 4px 10px #ccd5df }
-  .sculpted-recessed{ box-shadow:inset -2px -2px 5px #ffffff,inset 2px 2px 5px #ccd5df }
-  body{ font-family:'Inter',sans-serif }
-</style>
 </head>
-<body class="bg-background text-on-surface flex min-h-screen">
+<body class="text-on-surface flex min-h-screen">
 
 <div id="sidebar"></div>
 
-<main class="flex-grow min-w-0 md:ml-64 px-4 pt-20 pb-28 md:p-8">
+<main class="flex-grow min-w-0 md:ml-72 px-4 pt-20 pb-28 md:p-8">
 
   <header class="flex flex-wrap justify-between items-center mb-8 gap-3">
-    <h1 class="font-headline font-extrabold text-2xl text-primary">Berichte & Analysen</h1>
+    <h1 class="font-headline font-bold text-3xl md:text-4xl">Berichte</h1>
     <div class="flex gap-3 items-center flex-wrap">
       <div>
         <label class="text-xs font-semibold text-on-surface-variant mr-2">Von</label>
@@ -109,7 +106,7 @@ function destroyChart(id) {
 function renderKPIs(accountId, from, to) {
   const txs = DB.getTransactions(accountId).filter(t => t.date >= from && t.date <= to);
   let inc = 0, exp = 0;
-  txs.forEach(t => { if (t.type === 'income') inc += t.amount; else exp += t.amount; });
+  txs.forEach(t => { if (t.type === 'income') inc += t.amount; else if (t.type === 'expense') exp += t.amount; });
   const balance = DB.getBalance(accountId);
   const savRate = inc > 0 ? ((inc - exp) / inc * 100).toFixed(1) + '%' : '–';
 
@@ -149,8 +146,8 @@ function renderBarChart(accountId, from, to) {
     data: {
       labels,
       datasets: [
-        { label:'Einnahmen', data: incomes,  backgroundColor:'#2e7d3255', borderColor:'#2e7d32', borderWidth:2, borderRadius:6 },
-        { label:'Ausgaben',  data: expenses, backgroundColor:'#9c3e0055', borderColor:'#9c3e00', borderWidth:2, borderRadius:6 },
+        { label:'Einnahmen', data: incomes,  backgroundColor:themeColor('pos', .75), borderRadius:8, borderSkipped:false },
+        { label:'Ausgaben',  data: expenses, backgroundColor:themeColor('accent'), borderRadius:8, borderSkipped:false },
       ]
     },
     options: { responsive:true, maintainAspectRatio:false,
@@ -170,11 +167,11 @@ function renderLineChart(accountId, from, to) {
   const balByDate = {};
   for (const t of txs) {
     if (t.date < from || t.date > to) {
-      if (t.date < from) bal += t.type === 'income' ? t.amount : -t.amount;
+      if (t.date < from) bal += DB.signed(t, accountId);
       continue;
     }
     if (!balByDate[t.date]) balByDate[t.date] = bal;
-    bal += t.type === 'income' ? t.amount : -t.amount;
+    bal += DB.signed(t, accountId);
     balByDate[t.date] = bal;
   }
 
@@ -194,8 +191,8 @@ function renderLineChart(accountId, from, to) {
     data: {
       labels,
       datasets: [{ label:'Kontostand', data,
-        borderColor:'#9c3e00', backgroundColor:'#9c3e0015',
-        fill:true, tension:0.4, pointRadius:4, pointBackgroundColor:'#9c3e00' }]
+        borderColor:themeColor('accent'), backgroundColor:themeColor('accent', .12),
+        fill:true, tension:0.4, pointRadius:4, pointBackgroundColor:themeColor('accent') }]
     },
     options: { responsive:true, maintainAspectRatio:false,
       plugins:{ legend:{ display:false } },
@@ -214,7 +211,7 @@ function renderPieChart(accountId, from, to) {
     type: 'doughnut',
     data: {
       labels: stats.map(c => c.name),
-      datasets: [{ data: stats.map(c => c.expense), backgroundColor: stats.map(c => c.color), borderWidth:2 }]
+      datasets: [{ data: stats.map(c => c.expense), backgroundColor: stats.map(c => c.color), borderWidth: 0, spacing: 3, borderRadius: 6 }]
     },
     options: { responsive:true, maintainAspectRatio:false, cutout:'60%',
       plugins:{ legend:{ position:'bottom', labels:{ font:{family:'Inter',size:10}, padding:8 } } } }
